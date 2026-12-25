@@ -108,13 +108,18 @@ return {
 		assert(model:UnlockGate(ChapterConfig.Gates.CellDoor, p2), "Expected CellDoor opened")
 		assert(model:SetObjective("GetPastGuard"), "Expected objective GetPastGuard")
 
-		-- Guard corridor -> PreLaser
+		-- Guard corridor -> PreLaser -> PreCatwalk
 		advance(38.0)
 		local updatedLaser, laserBest = model:SetPlayerCheckpoint(p1, "PreLaser")
 		assert(updatedLaser and laserBest, "Expected PreLaser checkpoint and party best")
 		assert(model:SetObjective("CrossLaserRoom"), "Expected objective CrossLaserRoom")
 
-		-- Laser room -> Maintenance shovel -> SewerGrate
+		advance(34.0)
+		local updatedCatwalk, catwalkBest = model:SetPlayerCheckpoint(p1, "PreCatwalk")
+		assert(updatedCatwalk and catwalkBest, "Expected PreCatwalk checkpoint and party best")
+		assert(model:SetObjective("CrossCatwalk"), "Expected objective CrossCatwalk")
+
+		-- Security catwalk -> Maintenance shovel -> SewerGrate
 		advance(42.0)
 		assert(model:SetPartyFlag(ChapterConfig.Flags.HasShovel, p2), "Expected HasShovel")
 		assert(model:SetObjective("DigExitGrate"), "Expected objective DigExitGrate")
@@ -122,7 +127,10 @@ return {
 		assert(model:UnlockGate(ChapterConfig.Gates.SewerGrate, p1), "Expected SewerGrate opened")
 		assert(model:SetObjective("CrossSewer"), "Expected objective CrossSewer")
 
-		-- Sewer -> PreRat
+		-- Sewer -> SewerMid -> PreRat
+		advance(35.0)
+		local updatedSewerMid, sewerMidBest = model:SetPlayerCheckpoint(p1, "SewerMid")
+		assert(updatedSewerMid and sewerMidBest, "Expected SewerMid checkpoint and party best")
 		advance(51.5)
 		local updatedRat, ratBest = model:SetPlayerCheckpoint(p2, "PreRat")
 		assert(updatedRat and ratBest, "Expected PreRat checkpoint and party best")
@@ -212,6 +220,15 @@ return {
 		assert(model:GetHighestPartyCheckpoint() == "MansionStart", "Expected MansionStart")
 		assert(model:GetObjective() == "StealUnderwear", "Expected StealUnderwear objective")
 
+		-- Infiltrate Foyer -> Portrait Gallery -> Bedroom
+		advance(24.0)
+		local updatedGallery, galleryBest = model:SetPlayerCheckpoint(playerId, "MansionGallery")
+		assert(updatedGallery and galleryBest, "Expected MansionGallery checkpoint")
+
+		advance(22.0)
+		local updatedBedroom, bedroomBest = model:SetPlayerCheckpoint(playerId, "MansionBedroom")
+		assert(updatedBedroom and bedroomBest, "Expected MansionBedroom checkpoint")
+
 		advance(6.5)
 		assert(
 			model:SetPartyFlag(ChapterConfig.Flags.MansionKeycardStolen, playerId),
@@ -223,6 +240,12 @@ return {
 		)
 		assert(model:SetObjective("GetToGarage"), "Expected objective GetToGarage")
 
+		-- Collapsing Hallway -> Crumbling Chasm Courtyard -> Garage
+		advance(18.0)
+		local updatedCourtyard, courtyardBest =
+			model:SetPlayerCheckpoint(playerId, "MansionCourtyard")
+		assert(updatedCourtyard and courtyardBest, "Expected MansionCourtyard checkpoint")
+
 		advance(22.0)
 		assert(
 			model:UnlockGate(ChapterConfig.Gates.MansionGarageDoor, playerId),
@@ -231,7 +254,7 @@ return {
 
 		local completed, clearTime = model:CompleteChapter()
 		assert(completed, "Expected Mansion CompleteChapter to succeed")
-		assert(math.abs(clearTime - 28.5) < 1e-9, `Expected clearTime 28.5, got {clearTime}`)
+		assert(math.abs(clearTime - 92.5) < 1e-9, `Expected clearTime 92.5, got {clearTime}`)
 
 		-- Clean replay reset within Mansion
 		advance(5.0)

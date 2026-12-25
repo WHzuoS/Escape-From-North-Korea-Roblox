@@ -27,6 +27,7 @@ export type LaserStatePayload = {
 
 type LaserPair = {
 	pairId: string,
+	chapter: string,
 	order: number,
 	startInstance: Instance?,
 	endInstance: Instance?,
@@ -37,7 +38,7 @@ type LaserPair = {
 	initialDelayRemaining: number,
 }
 
-local CHAPTER_ID = ChapterConfig.Chapters.Chapter1
+local DEFAULT_CHAPTER_ID = ChapterConfig.Chapters.Chapter1
 local SAFE_SECONDS = ChapterConfig.LaserSafeSeconds
 local WARNING_SECONDS = ChapterConfig.LaserWarningSeconds
 local ACTIVE_SECONDS = ChapterConfig.LaserActiveSeconds
@@ -70,13 +71,16 @@ local raycastParams = RaycastParams.new()
 raycastParams.FilterType = Enum.RaycastFilterType.Exclude
 raycastParams.IgnoreWater = true
 
-local function isChapter1Mount(instance: Instance): boolean
+local function resolveMountChapter(instance: Instance): string
 	local chapterAttr = instance:GetAttribute(Tags.Attributes.Chapter)
-	return chapterAttr == nil or chapterAttr == CHAPTER_ID
+	if type(chapterAttr) == "string" and chapterAttr ~= "" then
+		return chapterAttr
+	end
+	return DEFAULT_CHAPTER_ID
 end
 
-local function isLaserLoopActive(): boolean
-	return RunStateService.GetChapterId() == CHAPTER_ID and RunStateService.GetPhase() == "Active"
+local function isPairActiveForCurrentChapter(pair: LaserPair): boolean
+	return RunStateService.GetPhase() == "Active" and pair.chapter == RunStateService.GetChapterId()
 end
 
 local function getMountCenter(instance: Instance): Vector3?
@@ -209,9 +213,6 @@ local function resetAllPairs(forceBroadcast: boolean?)
 end
 
 local function bindMount(instance: Instance)
-	if not isChapter1Mount(instance) then
-		return
-	end
 	local pairIdAttr = instance:GetAttribute(Tags.Attributes.PairId)
 	local roleAttr = instance:GetAttribute(Tags.Attributes.Role)
 	if type(pairIdAttr) ~= "string" or pairIdAttr == "" then
@@ -221,6 +222,7 @@ local function bindMount(instance: Instance)
 		return
 	end
 
+	local chapter = resolveMountChapter(instance)
 	local orderAttr = instance:GetAttribute(Tags.Attributes.Order)
 	local order = if type(orderAttr) == "number" then orderAttr else 1
 
@@ -228,6 +230,7 @@ local function bindMount(instance: Instance)
 	if pair == nil then
 		pair = {
 			pairId = pairIdAttr,
+			chapter = chapter,
 			order = order,
 			startInstance = nil,
 			endInstance = nil,
@@ -238,8 +241,11 @@ local function bindMount(instance: Instance)
 			initialDelayRemaining = computeInitialDelay(order),
 		}
 		pairsById[pairIdAttr] = pair
-	elseif type(orderAttr) == "number" then
-		pair.order = order
+	else
+		pair.chapter = chapter
+		if type(orderAttr) == "number" then
+			pair.order = order
+		end
 	end
 
 	if roleAttr == "Start" then
@@ -364,7 +370,7 @@ local function checkActiveHits(now: number)
 		end
 
 		for _, pair in sortedPairs do
-			if pair.state ~= "Active" then
+			if pair.state ~= "Active" or not isPairActiveForCurrentChapter(pair) then
 				continue
 			end
 			if checkCharacterHitByLaser(character, pair) then
@@ -410,15 +416,6 @@ local function advancePair(pair: LaserPair, dt: number)
 end
 
 local function onHeartbeat(dt: number)
-	if not isLaserLoopActive() then
-		for _, pair in sortedPairs do
-			if pair.state ~= "Safe" then
-				resetPairToSafe(pair, false)
-			end
-		end
-		return
-	end
-
 	if #sortedPairs == 0 then
 		return
 	end
@@ -427,6 +424,13 @@ local function onHeartbeat(dt: number)
 	local anyActive = false
 
 	for _, pair in sortedPairs do
+		if not isPairActiveForCurrentChapter(pair) then
+			if pair.state ~= "Safe" then
+				resetPairToSafe(pair, false)
+			end
+			continue
+		end
+
 		recomputePairEndpoints(pair)
 		advancePair(pair, clampedDt)
 		if pair.state == "Active" then

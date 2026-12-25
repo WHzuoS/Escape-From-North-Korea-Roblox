@@ -51,6 +51,22 @@ local ICON_STYLES: { [string]: IconStyle } = {
 		strokeThickness = 2.5,
 		badgeTag = "TOXIC",
 	},
+	pit = {
+		glyph = "▼",
+		color = Color3.fromRGB(96, 165, 250),
+		cornerRadius = UDim.new(0.2, 0),
+		rotation = 0,
+		strokeThickness = 2.5,
+		badgeTag = "FALL",
+	},
+	sweeper = {
+		glyph = "✦",
+		color = Color3.fromRGB(249, 115, 22),
+		cornerRadius = UDim.new(0.14, 0),
+		rotation = 45,
+		strokeThickness = 2.5,
+		badgeTag = "SWEEP",
+	},
 	rat = {
 		glyph = "◉",
 		color = Color3.fromRGB(251, 113, 133),

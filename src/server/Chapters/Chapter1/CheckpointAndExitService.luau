@@ -27,16 +27,19 @@ local CHAPTER1_OBJECTIVE_ORDER: { [string]: number } = {
 	OpenCellDoor = 3,
 	GetPastGuard = 4,
 	CrossLaserRoom = 5,
-	FindShovel = 6,
-	DigExitGrate = 7,
-	CrossSewer = 8,
-	DefeatRat = 9,
-	ReachSewerExit = 10,
-	EscapeComplete = 11,
+	CrossCatwalk = 6,
+	FindShovel = 7,
+	DigExitGrate = 8,
+	CrossSewer = 9,
+	DefeatRat = 10,
+	ReachSewerExit = 11,
+	EscapeComplete = 12,
 }
 
 local CHECKPOINT_OBJECTIVE_TARGETS: { [string]: string } = {
 	PreLaser = "CrossLaserRoom",
+	PreCatwalk = "CrossCatwalk",
+	SewerMid = "CrossSewer",
 	PreRat = "DefeatRat",
 }
 

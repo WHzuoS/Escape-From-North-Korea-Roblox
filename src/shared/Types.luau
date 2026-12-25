@@ -4,7 +4,17 @@ export type ChapterId = "Chapter1" | "Mansion"
 
 export type RunPhase = "Active" | "Completed" | "Resetting"
 
-export type CheckpointId = "Opening" | "Cell" | "PreLaser" | "PreRat" | "MansionStart"
+export type CheckpointId =
+	"Opening"
+	| "Cell"
+	| "PreLaser"
+	| "PreCatwalk"
+	| "SewerMid"
+	| "PreRat"
+	| "MansionStart"
+	| "MansionGallery"
+	| "MansionBedroom"
+	| "MansionCourtyard"
 
 export type GateId =
 	"CellDoor"
@@ -25,6 +35,8 @@ export type FailureReason =
 	"CaughtByGuard"
 	| "HitByLaser"
 	| "FellInSewage"
+	| "FellInPit"
+	| "HitBySweeper"
 	| "HitByRat"
 	| "MansionDebris"
 	| "MansionTimeout"

@@ -25,6 +25,7 @@ type MovingPlatformEntry = {
 	warningLabels: { TextLabel },
 	warningBanners: { Frame },
 	phase: string,
+	phaseOffset: number,
 }
 
 type SewageScrollTrack = {
@@ -83,10 +84,8 @@ local function matchesChapter1(instance: Instance): boolean
 	return chapterAttr == nil or chapterAttr == CHAPTER_NAME
 end
 
-local function isMovingSection2Platform(instance: BasePart): boolean
-	local section = instance:GetAttribute(Tags.Attributes.Section)
-	local moving = instance:GetAttribute(Tags.Attributes.Moving)
-	return section == 2 and moving == true
+local function isMovingDebrisPlatform(instance: BasePart): boolean
+	return instance:GetAttribute(Tags.Attributes.Moving) == true
 end
 
 local function easeInOutQuad(t: number): number
@@ -317,7 +316,7 @@ local function createRailDecor(
 end
 
 local function decoratePlatform(platform: BasePart)
-	local isMoving = isMovingSection2Platform(platform)
+	local isMoving = isMovingDebrisPlatform(platform)
 	if
 		platform:GetAttribute(APPLIED_ATTR) == true
 		or platform:FindFirstChild(PLATFORM_DECOR_NAME) ~= nil
@@ -496,6 +495,8 @@ local function decoratePlatform(platform: BasePart)
 	end
 
 	if isMoving then
+		local phaseAttr = platform:GetAttribute(Tags.Attributes.Phase)
+		local phaseOffset = if type(phaseAttr) == "number" then phaseAttr else 0
 		movingPlatforms[platform] = {
 			part = platform,
 			originalCFrame = baseCFrame,
@@ -505,6 +506,7 @@ local function decoratePlatform(platform: BasePart)
 			warningLabels = warningLabels,
 			warningBanners = warningBanners,
 			phase = "Safe",
+			phaseOffset = phaseOffset,
 		}
 	end
 end
@@ -623,60 +625,64 @@ end
 
 function SewerDebrisTuning.UpdateMovingPlatforms(elapsed: number)
 	local safeElapsed = math.max(0, elapsed)
-	local cycleTime = safeElapsed % CYCLE_DURATION
 
-	local yOffset = 0
-	local xOffset = 0
-	local transparency = 0
-	local phase = "Safe"
-	local flashOn = false
-
-	if cycleTime < SAFE_END then
-		-- Calm, readable floating bob while safe.
-		phase = "Safe"
-		yOffset = math.sin(safeElapsed * BOB_FREQUENCY) * BOB_AMPLITUDE
-		transparency = 0
-		flashOn = false
-	elseif cycleTime < WARNING_END then
-		-- Clear sink warning: gentle dip + tremor + flashing ▼ + shimmer.
-		phase = "Warning"
-		local t = (cycleTime - SAFE_END) / (WARNING_END - SAFE_END)
-		yOffset = WARNING_DIP * easeOutQuad(t) + math.sin(t * math.pi * 10) * WARNING_TREMOR_Y
-		xOffset = math.sin(t * math.pi * 14) * WARNING_TREMOR_X
-		local pulse = 0.5 + 0.5 * math.sin(t * math.pi * 10)
-		transparency = pulse * WARNING_SHIMMER_MAX
-		flashOn = (math.floor(t * 8) % 2) == 0
-	elseif cycleTime < SINK_END then
-		-- Smoothly dip downward into sewage (never instantly vanish).
-		phase = "Sinking"
-		local t = (cycleTime - WARNING_END) / (SINK_END - WARNING_END)
-		local eased = easeInOutQuad(t)
-		yOffset = WARNING_DIP + (SUBMERGED_OFFSET - WARNING_DIP) * eased
-		transparency = WARNING_SHIMMER_MAX + (SUBMERGED_TRANSPARENCY - WARNING_SHIMMER_MAX) * eased
-		flashOn = (math.floor(cycleTime * 10) % 2) == 0
-	elseif cycleTime < HOLD_END then
-		-- Brief submerged hold with subtle ripple bob while still visible underneath.
-		phase = "Submerged"
-		local t = (cycleTime - SINK_END) / (HOLD_END - SINK_END)
-		yOffset = SUBMERGED_OFFSET + math.sin(t * math.pi * 2) * 0.08
-		transparency = SUBMERGED_TRANSPARENCY
-		flashOn = (math.floor(cycleTime * 8) % 2) == 0
-	else
-		-- Smooth rise back to resting height.
-		phase = "Rising"
-		local t = (cycleTime - HOLD_END) / (CYCLE_DURATION - HOLD_END)
-		local eased = easeOutQuad(t)
-		yOffset = SUBMERGED_OFFSET * (1 - eased)
-		transparency = SUBMERGED_TRANSPARENCY * (1 - eased)
-		flashOn = false
-	end
-
-	local offset = Vector3.new(xOffset, yOffset, 0)
 	for platform, entry in movingPlatforms do
 		if platform.Parent == nil then
 			movingPlatforms[platform] = nil
 			continue
 		end
+
+		local localElapsed = safeElapsed + entry.phaseOffset
+		local cycleTime = localElapsed % CYCLE_DURATION
+
+		local yOffset = 0
+		local xOffset = 0
+		local transparency = 0
+		local phase = "Safe"
+		local flashOn = false
+
+		if cycleTime < SAFE_END then
+			-- Calm, readable floating bob while safe.
+			phase = "Safe"
+			yOffset = math.sin(localElapsed * BOB_FREQUENCY) * BOB_AMPLITUDE
+			transparency = 0
+			flashOn = false
+		elseif cycleTime < WARNING_END then
+			-- Clear sink warning: gentle dip + tremor + flashing ▼ + shimmer.
+			phase = "Warning"
+			local t = (cycleTime - SAFE_END) / (WARNING_END - SAFE_END)
+			yOffset = WARNING_DIP * easeOutQuad(t) + math.sin(t * math.pi * 10) * WARNING_TREMOR_Y
+			xOffset = math.sin(t * math.pi * 14) * WARNING_TREMOR_X
+			local pulse = 0.5 + 0.5 * math.sin(t * math.pi * 10)
+			transparency = pulse * WARNING_SHIMMER_MAX
+			flashOn = (math.floor(t * 8) % 2) == 0
+		elseif cycleTime < SINK_END then
+			-- Smoothly dip downward into sewage (never instantly vanish).
+			phase = "Sinking"
+			local t = (cycleTime - WARNING_END) / (SINK_END - WARNING_END)
+			local eased = easeInOutQuad(t)
+			yOffset = WARNING_DIP + (SUBMERGED_OFFSET - WARNING_DIP) * eased
+			transparency = WARNING_SHIMMER_MAX
+				+ (SUBMERGED_TRANSPARENCY - WARNING_SHIMMER_MAX) * eased
+			flashOn = (math.floor(cycleTime * 10) % 2) == 0
+		elseif cycleTime < HOLD_END then
+			-- Brief submerged hold with subtle ripple bob while still visible underneath.
+			phase = "Submerged"
+			local t = (cycleTime - SINK_END) / (HOLD_END - SINK_END)
+			yOffset = SUBMERGED_OFFSET + math.sin(t * math.pi * 2) * 0.08
+			transparency = SUBMERGED_TRANSPARENCY
+			flashOn = (math.floor(cycleTime * 8) % 2) == 0
+		else
+			-- Smooth rise back to resting height.
+			phase = "Rising"
+			local t = (cycleTime - HOLD_END) / (CYCLE_DURATION - HOLD_END)
+			local eased = easeOutQuad(t)
+			yOffset = SUBMERGED_OFFSET * (1 - eased)
+			transparency = SUBMERGED_TRANSPARENCY * (1 - eased)
+			flashOn = false
+		end
+
+		local offset = Vector3.new(xOffset, yOffset, 0)
 		applyMovingPlatformVisuals(entry, offset, transparency, phase, flashOn)
 	end
 
@@ -767,6 +773,7 @@ function SewerDebrisTuning.VerifyPlatformGaps(): { string }
 
 	local startLedge = findSewerLandmark("SewerStartLedge")
 	local restIsland = findSewerLandmark("SewerRestIsland")
+	local turbineIsland = findSewerLandmark("SewerTurbineIsland")
 	local preRatLanding = findSewerLandmark("PreRatLanding")
 
 	local s1 = sections[1]
@@ -784,8 +791,16 @@ function SewerDebrisTuning.VerifyPlatformGaps(): { string }
 		if restIsland ~= nil then
 			checkGap(restIsland, s2[1], "SewerRestIsland -> Section 2")
 		end
+		local s2End = turbineIsland or preRatLanding
+		if s2End ~= nil then
+			checkGap(s2[#s2], s2End, `Section 2 -> {s2End.Name}`)
+		end
+	end
+
+	local s3 = sections[3]
+	if s3 ~= nil and #s3 > 0 then
 		if preRatLanding ~= nil then
-			checkGap(s2[#s2], preRatLanding, "Section 2 -> PreRatLanding")
+			checkGap(s3[#s3], preRatLanding, "Section 3 -> PreRatLanding")
 		end
 	end
 

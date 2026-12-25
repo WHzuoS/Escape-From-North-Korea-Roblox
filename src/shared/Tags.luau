@@ -21,6 +21,8 @@ local Tags = {
 		MansionGarageExit = "MansionGarageExit",
 		MansionGarageDoor = "MansionGarageDoor",
 		MansionGetawayCar = "MansionGetawayCar",
+		MovingPlatform = "MovingPlatform",
+		SweepingHazard = "SweepingHazard",
 	}),
 
 	Attributes = table.freeze({
@@ -34,6 +36,12 @@ local Tags = {
 		PairId = "PairId",
 		Role = "Role",
 		Moving = "Moving",
+		Axis = "Axis",
+		Distance = "Distance",
+		Speed = "Speed",
+		Phase = "Phase",
+		Mode = "Mode",
+		FailureReason = "FailureReason",
 	}),
 
 	InteractableIds = table.freeze({
@@ -46,6 +54,7 @@ local Tags = {
 
 	HazardKinds = table.freeze({
 		Sewage = "Sewage",
+		Pit = "Pit",
 	}),
 }
 

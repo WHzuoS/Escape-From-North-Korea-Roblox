@@ -440,17 +440,96 @@ local function buildGuardCorridor(parent: Instance)
 	addCeilingLight(room, Vector3.new(0, 13.7, -76))
 end
 
+local function makeMovingPlatform(
+	parent: Instance,
+	name: string,
+	position: Vector3,
+	size: Vector3,
+	color: Color3,
+	axis: string,
+	distance: number,
+	speed: number,
+	phase: number
+): Part
+	local platform = GrayboxPrimitives.MakePart({
+		name = name,
+		position = position,
+		size = size,
+		color = color,
+		material = Enum.Material.Metal,
+		parent = parent,
+	})
+	GrayboxPrimitives.TagInstance(platform, Tags.Names.MovingPlatform, {
+		[Tags.Attributes.Chapter] = CHAPTER_NAME,
+		[Tags.Attributes.Axis] = axis,
+		[Tags.Attributes.Distance] = distance,
+		[Tags.Attributes.Speed] = speed,
+		[Tags.Attributes.Phase] = phase,
+	})
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "MovingArrowGui"
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 20
+	gui.Parent = platform
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = if axis == "Y" then "▲  LIFT  ▼" else "◄  ►"
+	label.TextColor3 = Color3.fromRGB(255, 245, 210)
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBlack
+	label.Parent = gui
+
+	return platform
+end
+
+local function makeSweepingHazard(
+	parent: Instance,
+	name: string,
+	position: Vector3,
+	size: Vector3,
+	mode: string,
+	axis: string,
+	distance: number,
+	speed: number,
+	phase: number
+): Part
+	local beam = GrayboxPrimitives.MakePart({
+		name = name,
+		position = position,
+		size = size,
+		color = Color3.fromRGB(255, 76, 48),
+		material = Enum.Material.Neon,
+		canCollide = false,
+		castShadow = false,
+		parent = parent,
+	})
+	GrayboxPrimitives.TagInstance(beam, Tags.Names.SweepingHazard, {
+		[Tags.Attributes.Chapter] = CHAPTER_NAME,
+		[Tags.Attributes.Mode] = mode,
+		[Tags.Attributes.Axis] = axis,
+		[Tags.Attributes.Distance] = distance,
+		[Tags.Attributes.Speed] = speed,
+		[Tags.Attributes.Phase] = phase,
+		[Tags.Attributes.FailureReason] = "HitBySweeper",
+	})
+	return beam
+end
+
 local function buildLaserRoom(parent: Instance)
 	local room = GrayboxPrimitives.MakeRoom(
 		parent,
 		"LaserRoom",
-		Vector3.new(0, 7, -120),
-		Vector3.new(16, 14, 68),
+		Vector3.new(0, 7, -126),
+		Vector3.new(16, 14, 80),
 		Color3.fromRGB(76, 80, 90),
 		Color3.fromRGB(58, 62, 70),
 		{
 			plusZ = { fullOpen = true },
-			minusZ = { fullOpen = true },
+			minusZ = { width = 10, height = 11, offset = 0 },
 		}
 	)
 
@@ -460,7 +539,7 @@ local function buildLaserRoom(parent: Instance)
 	-- Hazard threshold floor stripe separating safe alcove from laser hallway
 	GrayboxPrimitives.MakePart({
 		name = "LaserHazardLine",
-		position = Vector3.new(0, 0.04, -99),
+		position = Vector3.new(0, 0.04, -98),
 		size = Vector3.new(16, 0.08, 1.0),
 		color = Color3.fromRGB(235, 185, 45),
 		material = Enum.Material.SmoothPlastic,
@@ -469,21 +548,36 @@ local function buildLaserRoom(parent: Instance)
 		parent = room,
 	})
 
+	-- Mid-room safe breather stripe between Laser3 and Laser4
+	GrayboxPrimitives.MakePart({
+		name = "LaserMidSafeZone",
+		position = Vector3.new(0, 0.04, -132),
+		size = Vector3.new(14, 0.08, 5.0),
+		color = Color3.fromRGB(52, 168, 118),
+		material = Enum.Material.SmoothPlastic,
+		transparency = 0.35,
+		canCollide = false,
+		castShadow = false,
+		parent = room,
+	})
+
 	GrayboxPrimitives.MakeSign(
 		room,
 		"LASER ROOM — TIME YOUR CROSSING",
-		facePlusZ(Vector3.new(0, 12.0, -99)),
+		facePlusZ(Vector3.new(0, 12.0, -98)),
 		Vector3.new(12, 1.8, 0.3),
 		Color3.fromRGB(52, 22, 24),
 		Color3.fromRGB(255, 110, 100)
 	)
 
-	-- Four LaserEmitter mount pairs along left/right walls at jumpable heights
+	-- Six staggered LaserEmitter mount pairs along left/right walls at jumpable heights
 	local laserConfigs = {
-		{ order = 1, z = -106, y = 2.5 },
-		{ order = 2, z = -117, y = 2.8 },
-		{ order = 3, z = -128, y = 2.5 },
-		{ order = 4, z = -139, y = 3.2 },
+		{ order = 1, z = -104, y = 2.5 },
+		{ order = 2, z = -114, y = 2.8 },
+		{ order = 3, z = -124, y = 2.5 },
+		{ order = 4, z = -140, y = 3.0 },
+		{ order = 5, z = -150, y = 2.5 },
+		{ order = 6, z = -160, y = 3.2 },
 	}
 	for _, cfg in laserConfigs do
 		local pairId = `Laser{cfg.order}`
@@ -538,29 +632,248 @@ local function buildLaserRoom(parent: Instance)
 		})
 	end
 
-	addCeilingLight(room, Vector3.new(0, 13.7, -94))
-	addCeilingLight(room, Vector3.new(0, 13.7, -122))
-	addCeilingLight(room, Vector3.new(0, 13.7, -148))
+	GrayboxPrimitives.MakeSign(
+		room,
+		"SECURITY CATWALK AHEAD",
+		facePlusZ(Vector3.new(0, 12.2, -165.6)),
+		Vector3.new(11, 1.8, 0.3),
+		Color3.fromRGB(26, 36, 54),
+		Color3.fromRGB(120, 210, 255)
+	)
+
+	addCeilingLight(room, Vector3.new(0, 13.7, -96))
+	addCeilingLight(room, Vector3.new(0, 13.7, -126))
+	addCeilingLight(room, Vector3.new(0, 13.7, -156))
+end
+
+local function buildSecurityCatwalk(parent: Instance)
+	-- Interior X: [-13, 13], Y: [0, 18], Z: [-263, -167] (96 studs long)
+	local room = GrayboxPrimitives.MakeRoom(
+		parent,
+		"SecurityCatwalk",
+		Vector3.new(0, 9, -215),
+		Vector3.new(26, 18, 96),
+		Color3.fromRGB(68, 74, 86),
+		Color3.fromRGB(54, 58, 68),
+		{
+			omitFloor = true,
+			plusZ = { fullOpen = true },
+			minusZ = { width = 10, height = 11, offset = 0 },
+		}
+	)
+
+	-- Entry ledge (Z: -177 to -167, top Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkStartLedge",
+		position = Vector3.new(0, -6, -172),
+		size = Vector3.new(28, 12, 10),
+		color = Color3.fromRGB(78, 82, 92),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+
+	-- Exit ledge (Z: -263 to -253, top Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkEndLedge",
+		position = Vector3.new(0, -6, -258),
+		size = Vector3.new(28, 12, 10),
+		color = Color3.fromRGB(78, 82, 92),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+
+	-- Pit bottom floor & side pit walls (Y=-12 to Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkPitFloor",
+		position = Vector3.new(0, -12.5, -215),
+		size = Vector3.new(28, 1, 96),
+		color = Color3.fromRGB(34, 30, 36),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+	for _, xSign in { -1, 1 } do
+		GrayboxPrimitives.MakePart({
+			name = if xSign < 0 then "CatwalkPitWall_MinusX" else "CatwalkPitWall_PlusX",
+			position = Vector3.new(xSign * 13.5, -6, -215),
+			size = Vector3.new(1, 12, 96),
+			color = Color3.fromRGB(52, 56, 66),
+			material = Enum.Material.Concrete,
+			parent = room,
+		})
+	end
+
+	-- Pit hazard volume deep in chasm
+	local pitHazard = GrayboxPrimitives.MakePart({
+		name = "CatwalkPitHazard",
+		position = Vector3.new(0, -8.8, -215),
+		size = Vector3.new(26, 4.5, 76),
+		color = Color3.fromRGB(220, 48, 48),
+		material = Enum.Material.Neon,
+		transparency = 0.4,
+		canCollide = false,
+		castShadow = false,
+		parent = room,
+	})
+	GrayboxPrimitives.TagInstance(pitHazard, Tags.Names.HazardVolume, {
+		[Tags.Attributes.Kind] = Tags.HazardKinds.Pit,
+		[Tags.Attributes.Chapter] = CHAPTER_NAME,
+	})
+
+	-- Checkpoint at start of Security Catwalk
+	GrayboxPrimitives.MakeCheckpointPad(
+		room,
+		"PreCatwalk",
+		CHAPTER_NAME,
+		Vector3.new(0, 0.1, -172),
+		Vector3.new(8, 0.2, 6)
+	)
+
+	-- Stage A: Static entry beam + 2 opposing sliding catwalk platforms
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkBeam_1",
+		position = Vector3.new(0, -0.5, -184),
+		size = Vector3.new(8.5, 1.0, 6.0),
+		color = Color3.fromRGB(122, 130, 144),
+		material = Enum.Material.DiamondPlate,
+		parent = room,
+	})
+	makeMovingPlatform(
+		room,
+		"CatwalkSlider_1",
+		Vector3.new(0, -0.5, -194),
+		Vector3.new(7.5, 1.2, 6.5),
+		Color3.fromRGB(56, 138, 212),
+		"X",
+		5.5,
+		1.25,
+		0
+	)
+	makeMovingPlatform(
+		room,
+		"CatwalkSlider_2",
+		Vector3.new(0, -0.5, -204),
+		Vector3.new(7.5, 1.2, 6.5),
+		Color3.fromRGB(56, 138, 212),
+		"X",
+		5.5,
+		1.25,
+		math.pi
+	)
+
+	-- Stage B: Central island with a spinning low security sweeper beam to jump over
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkSweeperIsland",
+		position = Vector3.new(0, -0.5, -218),
+		size = Vector3.new(18, 1.2, 16),
+		color = Color3.fromRGB(98, 104, 118),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+	GrayboxPrimitives.MakePart({
+		name = "SweeperHub",
+		position = Vector3.new(0, 0.9, -218),
+		size = Vector3.new(2.2, 1.8, 2.2),
+		color = Color3.fromRGB(48, 52, 60),
+		material = Enum.Material.Metal,
+		parent = room,
+	})
+	makeSweepingHazard(
+		room,
+		"CatwalkSpinSweeper",
+		Vector3.new(0, 1.35, -218),
+		Vector3.new(16, 0.75, 0.75),
+		"Spin",
+		"Y",
+		0,
+		1.5,
+		0
+	)
+
+	-- Stage C: Zig-zag stepping pads crossed by a sliding low barrier beam
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkPad_1",
+		position = Vector3.new(-3.5, -0.5, -233),
+		size = Vector3.new(7.5, 1.2, 6.0),
+		color = Color3.fromRGB(122, 130, 144),
+		material = Enum.Material.DiamondPlate,
+		parent = room,
+	})
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkPad_2",
+		position = Vector3.new(3.5, -0.5, -241),
+		size = Vector3.new(7.5, 1.2, 6.0),
+		color = Color3.fromRGB(122, 130, 144),
+		material = Enum.Material.DiamondPlate,
+		parent = room,
+	})
+	GrayboxPrimitives.MakePart({
+		name = "CatwalkPad_3",
+		position = Vector3.new(0, -0.5, -248.5),
+		size = Vector3.new(8.5, 1.2, 5.5),
+		color = Color3.fromRGB(122, 130, 144),
+		material = Enum.Material.DiamondPlate,
+		parent = room,
+	})
+	makeSweepingHazard(
+		room,
+		"CatwalkSlideSweeper",
+		Vector3.new(0, 1.5, -240),
+		Vector3.new(18, 0.75, 0.75),
+		"Slide",
+		"Z",
+		7.5,
+		1.55,
+		0
+	)
+
+	GrayboxPrimitives.MakeSign(
+		room,
+		"SECURITY CATWALK — JUMP THE SWEEPERS!",
+		facePlusZ(Vector3.new(0, 12.6, -177)),
+		Vector3.new(14, 1.8, 0.3),
+		Color3.fromRGB(28, 36, 56),
+		Color3.fromRGB(140, 225, 255)
+	)
+	GrayboxPrimitives.MakeSign(
+		room,
+		"MAINTENANCE ROOM AHEAD",
+		facePlusZ(Vector3.new(0, 12.4, -262.6)),
+		Vector3.new(12, 1.8, 0.3),
+		Color3.fromRGB(46, 38, 22),
+		Color3.fromRGB(255, 208, 86)
+	)
+
+	GrayboxPrimitives.MakeNarrativeZone(
+		room,
+		"SecurityCatwalk",
+		CHAPTER_NAME,
+		CFrame.new(0, 5, -172),
+		Vector3.new(22, 10, 10)
+	)
+
+	addCeilingLight(room, Vector3.new(0, 17.7, -182), Vector3.new(8, 0.3, 1.6), 40)
+	addCeilingLight(room, Vector3.new(0, 17.7, -218), Vector3.new(8, 0.3, 1.6), 44)
+	addCeilingLight(room, Vector3.new(0, 17.7, -252), Vector3.new(8, 0.3, 1.6), 40)
 end
 
 local function buildMaintenanceRoom(parent: Instance)
 	local room = GrayboxPrimitives.MakeRoom(
 		parent,
 		"MaintenanceRoom",
-		Vector3.new(0, 7, -166),
+		Vector3.new(0, 7, -275),
 		Vector3.new(22, 14, 22),
 		Color3.fromRGB(102, 100, 92),
 		Color3.fromRGB(78, 76, 70),
 		{
-			plusZ = { width = 10, height = 11, offset = 0 },
-			minusZ = { fullOpen = true },
+			plusZ = { fullOpen = true },
+			minusZ = { width = 10, height = 11, offset = 0 },
 		}
 	)
 
 	-- Shovel prop leaning against -X wall
 	local shovelHandle = GrayboxPrimitives.MakePart({
 		name = "MaintenanceShovel",
-		cframe = CFrame.new(-9.6, 2.8, -166) * CFrame.Angles(0, 0, math.rad(-14)),
+		cframe = CFrame.new(-9.6, 2.8, -275) * CFrame.Angles(0, 0, math.rad(-14)),
 		size = Vector3.new(0.45, 5.2, 0.45),
 		color = Color3.fromRGB(160, 114, 62),
 		material = Enum.Material.Wood,
@@ -575,7 +888,7 @@ local function buildMaintenanceRoom(parent: Instance)
 
 	local shovelBlade = GrayboxPrimitives.MakePart({
 		name = "MaintenanceShovelBlade",
-		cframe = CFrame.new(-9.05, 0.75, -166) * CFrame.Angles(0, 0, math.rad(-14)),
+		cframe = CFrame.new(-9.05, 0.75, -275) * CFrame.Angles(0, 0, math.rad(-14)),
 		size = Vector3.new(0.25, 1.8, 1.4),
 		color = Color3.fromRGB(190, 200, 212),
 		material = Enum.Material.Metal,
@@ -587,7 +900,7 @@ local function buildMaintenanceRoom(parent: Instance)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"SHOVEL",
-		CFrame.lookAt(Vector3.new(-10.7, 6.2, -166), Vector3.new(-9.7, 6.2, -166)),
+		CFrame.lookAt(Vector3.new(-10.7, 6.2, -275), Vector3.new(-9.7, 6.2, -275)),
 		Vector3.new(4.8, 1.2, 0.25),
 		Color3.fromRGB(40, 36, 28),
 		Color3.fromRGB(255, 220, 95)
@@ -596,7 +909,7 @@ local function buildMaintenanceRoom(parent: Instance)
 	-- Maintenance radio crate prop (homage to Bao's radio beat)
 	GrayboxPrimitives.MakePart({
 		name = "RadioCrate",
-		position = Vector3.new(-8.2, 1.3, -160),
+		position = Vector3.new(-8.2, 1.3, -269),
 		size = Vector3.new(3.2, 2.6, 3.2),
 		color = Color3.fromRGB(110, 84, 56),
 		material = Enum.Material.WoodPlanks,
@@ -604,7 +917,7 @@ local function buildMaintenanceRoom(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "BaoRadioProp",
-		position = Vector3.new(-8.2, 3.1, -160),
+		position = Vector3.new(-8.2, 3.1, -269),
 		size = Vector3.new(1.6, 1.0, 0.9),
 		color = Color3.fromRGB(44, 54, 48),
 		material = Enum.Material.Metal,
@@ -612,7 +925,7 @@ local function buildMaintenanceRoom(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "BaoRadioLight",
-		position = Vector3.new(-7.7, 3.15, -159.52),
+		position = Vector3.new(-7.7, 3.15, -268.52),
 		size = Vector3.new(0.25, 0.25, 0.08),
 		color = Color3.fromRGB(90, 255, 130),
 		material = Enum.Material.Neon,
@@ -624,7 +937,7 @@ local function buildMaintenanceRoom(parent: Instance)
 	-- Storage crates along +X wall
 	GrayboxPrimitives.MakePart({
 		name = "StorageCrate_1",
-		position = Vector3.new(8.5, 1.8, -162),
+		position = Vector3.new(8.5, 1.8, -271),
 		size = Vector3.new(3.6, 3.6, 4),
 		color = Color3.fromRGB(108, 92, 66),
 		material = Enum.Material.WoodPlanks,
@@ -632,7 +945,7 @@ local function buildMaintenanceRoom(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "StorageCrate_2",
-		position = Vector3.new(8.5, 1.8, -170),
+		position = Vector3.new(8.5, 1.8, -279),
 		size = Vector3.new(3.6, 3.6, 4),
 		color = Color3.fromRGB(96, 86, 68),
 		material = Enum.Material.Metal,
@@ -642,7 +955,7 @@ local function buildMaintenanceRoom(parent: Instance)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"SEWER GRATE — NEED SHOVEL",
-		facePlusZ(Vector3.new(0, 12.2, -176.8)),
+		facePlusZ(Vector3.new(0, 12.2, -285.8)),
 		Vector3.new(12, 1.8, 0.3),
 		Color3.fromRGB(46, 38, 22),
 		Color3.fromRGB(255, 198, 70)
@@ -652,34 +965,34 @@ local function buildMaintenanceRoom(parent: Instance)
 		room,
 		"MaintenanceRoom",
 		CHAPTER_NAME,
-		CFrame.new(0, 5, -166),
+		CFrame.new(0, 5, -275),
 		Vector3.new(20, 10, 20)
 	)
 
-	addCeilingLight(room, Vector3.new(0, 13.7, -166))
+	addCeilingLight(room, Vector3.new(0, 13.7, -275))
 end
 
 local function buildSewerTunnel(parent: Instance)
-	-- Upper shell from Y=0 to Y=18, floor omitted so we can build the sunken sewage basin
+	-- Expanded 3-section sewer tunnel: Z [-511, -287] (224 studs long)
 	local room = GrayboxPrimitives.MakeRoom(
 		parent,
 		"SewerTunnel",
-		Vector3.new(0, 9, -237),
-		Vector3.new(26, 18, 118),
+		Vector3.new(0, 9, -399),
+		Vector3.new(26, 18, 224),
 		Color3.fromRGB(72, 82, 74),
 		Color3.fromRGB(58, 66, 60),
 		{
 			omitFloor = true,
-			plusZ = { width = 10, height = 11, offset = 0 },
+			plusZ = { fullOpen = true },
 			minusZ = { fullOpen = true },
 		}
 	)
 
-	-- Solid exit grate (PartyGate) mounted inside Sewer Tunnel's +Z doorway
+	-- Solid exit grate (PartyGate) mounted inside Maintenance -> Sewer doorway
 	local sewerGrate = GrayboxPrimitives.MakeDoor(
 		room,
 		"SewerGrate",
-		CFrame.new(0, 5.5, -177.5),
+		CFrame.new(0, 5.5, -286.5),
 		Vector3.new(10, 11, 0.8),
 		ChapterConfig.Gates.SewerGrate,
 		Color3.fromRGB(108, 88, 64),
@@ -688,20 +1001,20 @@ local function buildSewerTunnel(parent: Instance)
 	addDoorSurfaceLabel(sewerGrate, "EXIT GRATE", Color3.fromRGB(235, 165, 45), true)
 	table.insert(trackedGates, sewerGrate)
 
-	-- Solid start ledge (Z: -188 to -177, top Y=0 down to basin bottom Y=-7)
+	-- Solid start ledge (Z: -298 to -287, top Y=0 down to basin bottom Y=-7)
 	GrayboxPrimitives.MakePart({
 		name = "SewerStartLedge",
-		position = Vector3.new(0, -3.5, -182.5),
+		position = Vector3.new(0, -3.5, -292.5),
 		size = Vector3.new(28, 7, 11),
 		color = Color3.fromRGB(74, 80, 72),
 		material = Enum.Material.Concrete,
 		parent = room,
 	})
 
-	-- Solid pre-rat landing (Z: -296 to -281, top Y=0 down to basin bottom Y=-7)
+	-- Solid pre-rat landing (Z: -511 to -496, top Y=0 down to basin bottom Y=-7)
 	GrayboxPrimitives.MakePart({
 		name = "PreRatLanding",
-		position = Vector3.new(0, -3.5, -288.5),
+		position = Vector3.new(0, -3.5, -503.5),
 		size = Vector3.new(28, 7, 15),
 		color = Color3.fromRGB(74, 80, 72),
 		material = Enum.Material.Concrete,
@@ -711,8 +1024,8 @@ local function buildSewerTunnel(parent: Instance)
 	-- Basin solid bottom floor (top Y=-7)
 	GrayboxPrimitives.MakePart({
 		name = "SewerBasinFloor",
-		position = Vector3.new(0, -7.5, -234.5),
-		size = Vector3.new(28, 1, 93),
+		position = Vector3.new(0, -7.5, -397),
+		size = Vector3.new(28, 1, 198),
 		color = Color3.fromRGB(40, 48, 38),
 		material = Enum.Material.Concrete,
 		parent = room,
@@ -722,19 +1035,19 @@ local function buildSewerTunnel(parent: Instance)
 	for _, xSign in { -1, 1 } do
 		GrayboxPrimitives.MakePart({
 			name = if xSign < 0 then "BasinWall_MinusX" else "BasinWall_PlusX",
-			position = Vector3.new(xSign * 13.5, -3.5, -234.5),
-			size = Vector3.new(1, 7, 93),
+			position = Vector3.new(xSign * 13.5, -3.5, -397),
+			size = Vector3.new(1, 7, 198),
 			color = Color3.fromRGB(62, 70, 62),
 			material = Enum.Material.Concrete,
 			parent = room,
 		})
 	end
 
-	-- Toxic sewage hazard volume spanning basin (Z: -281 to -188, Y: -7 to -2.5)
+	-- Toxic sewage hazard volume spanning entire basin (Z: -496 to -298, Y: -7 to -2.5)
 	local sewage = GrayboxPrimitives.MakePart({
 		name = "SewageHazardVolume",
-		position = Vector3.new(0, -4.75, -234.5),
-		size = Vector3.new(26, 4.5, 93),
+		position = Vector3.new(0, -4.75, -397),
+		size = Vector3.new(26, 4.5, 198),
 		color = Color3.fromRGB(76, 196, 58),
 		material = Enum.Material.Neon,
 		transparency = 0.25,
@@ -751,8 +1064,8 @@ local function buildSewerTunnel(parent: Instance)
 	for _, xSign in { -1, 1 } do
 		GrayboxPrimitives.MakePart({
 			name = if xSign < 0 then "SewerPipe_Left" else "SewerPipe_Right",
-			size = Vector3.new(118, 2.2, 2.2),
-			cframe = CFrame.new(xSign * 11.8, 10, -237) * CFrame.Angles(0, math.pi / 2, 0),
+			size = Vector3.new(224, 2.2, 2.2),
+			cframe = CFrame.new(xSign * 11.8, 10, -399) * CFrame.Angles(0, math.pi / 2, 0),
 			shape = Enum.PartType.Cylinder,
 			color = Color3.fromRGB(76, 86, 78),
 			material = Enum.Material.Metal,
@@ -761,12 +1074,13 @@ local function buildSewerTunnel(parent: Instance)
 		})
 	end
 
-	-- Section 1 Debris Platforms (gaps 4-5 studs, well within comfortable jump range)
+	-- Section 1 Debris Platforms (5 zig-zag static rafts, gaps 3-5 studs)
 	local section1Platforms = {
-		{ order = 1, pos = Vector3.new(-3.5, -0.6, -196), size = Vector3.new(7, 1.2, 6) },
-		{ order = 2, pos = Vector3.new(3.5, -0.6, -206), size = Vector3.new(7, 1.2, 6) },
-		{ order = 3, pos = Vector3.new(-3.0, -0.4, -216), size = Vector3.new(7, 1.2, 6) },
-		{ order = 4, pos = Vector3.new(3.0, -0.6, -226), size = Vector3.new(7, 1.2, 6) },
+		{ order = 1, pos = Vector3.new(-3.5, -0.6, -306), size = Vector3.new(7, 1.2, 6) },
+		{ order = 2, pos = Vector3.new(3.5, -0.6, -316), size = Vector3.new(7, 1.2, 6) },
+		{ order = 3, pos = Vector3.new(-3.0, -0.4, -326), size = Vector3.new(7, 1.2, 6) },
+		{ order = 4, pos = Vector3.new(3.0, -0.6, -336), size = Vector3.new(7, 1.2, 6) },
+		{ order = 5, pos = Vector3.new(0.0, -0.6, -345), size = Vector3.new(7.5, 1.2, 6) },
 	}
 	for _, cfg in section1Platforms do
 		local platform = GrayboxPrimitives.MakePart({
@@ -784,41 +1098,66 @@ local function buildSewerTunnel(parent: Instance)
 		})
 	end
 
-	-- Mid-sewer safe rest island between sections 1 and 2
+	-- Mid-sewer safe checkpoint island between Sections 1 and 2 (Z: -364 to -352)
 	GrayboxPrimitives.MakePart({
 		name = "SewerRestIsland",
-		position = Vector3.new(0, -0.6, -236),
-		size = Vector3.new(16, 1.2, 6),
+		position = Vector3.new(0, -0.6, -358),
+		size = Vector3.new(18, 1.2, 12),
 		color = Color3.fromRGB(108, 114, 104),
 		material = Enum.Material.Concrete,
 		parent = room,
 	})
+	GrayboxPrimitives.MakeCheckpointPad(
+		room,
+		"SewerMid",
+		CHAPTER_NAME,
+		Vector3.new(0, 0.1, -358),
+		Vector3.new(8, 0.2, 6)
+	)
+	GrayboxPrimitives.MakeNarrativeZone(
+		room,
+		"SewerMidpoint",
+		CHAPTER_NAME,
+		CFrame.new(0, 5, -358),
+		Vector3.new(18, 10, 12)
+	)
 
-	-- Section 2 Debris Platforms (includes one moving raft in the middle)
+	-- Section 2 Debris Platforms: 3 staggered sinking rafts flanked by solid pads
 	local section2Platforms = {
 		{
 			order = 1,
-			pos = Vector3.new(-4.0, -0.6, -246),
-			size = Vector3.new(6.5, 1.2, 5.5),
+			pos = Vector3.new(-4.0, -0.6, -372),
+			size = Vector3.new(7.0, 1.2, 6.0),
 			moving = false,
+			phase = 0,
 		},
 		{
 			order = 2,
-			pos = Vector3.new(0.0, -0.6, -255),
-			size = Vector3.new(7.5, 1.2, 6),
+			pos = Vector3.new(0.0, -0.6, -382),
+			size = Vector3.new(7.5, 1.2, 6.0),
 			moving = true,
+			phase = 0,
 		},
 		{
 			order = 3,
-			pos = Vector3.new(4.0, -0.6, -264),
-			size = Vector3.new(6.5, 1.2, 5.5),
-			moving = false,
+			pos = Vector3.new(4.0, -0.6, -392),
+			size = Vector3.new(7.5, 1.2, 6.0),
+			moving = true,
+			phase = 2.3,
 		},
 		{
 			order = 4,
-			pos = Vector3.new(0.0, -0.6, -273),
-			size = Vector3.new(7.5, 1.2, 6),
+			pos = Vector3.new(0.0, -0.6, -402),
+			size = Vector3.new(7.5, 1.2, 6.0),
+			moving = true,
+			phase = 4.6,
+		},
+		{
+			order = 5,
+			pos = Vector3.new(-3.0, -0.6, -412),
+			size = Vector3.new(7.0, 1.2, 6.0),
 			moving = false,
+			phase = 0,
 		},
 	}
 	for _, cfg in section2Platforms do
@@ -839,6 +1178,115 @@ local function buildSewerTunnel(parent: Instance)
 		}
 		if cfg.moving then
 			attrs[Tags.Attributes.Moving] = true
+			attrs[Tags.Attributes.Phase] = cfg.phase
+		end
+		GrayboxPrimitives.TagInstance(platform, Tags.Names.DebrisPlatform, attrs)
+	end
+
+	-- Second Sewer Rest Island with a spinning turbine hazard (Z: -432 to -420)
+	GrayboxPrimitives.MakePart({
+		name = "SewerTurbineIsland",
+		position = Vector3.new(0, -0.6, -426),
+		size = Vector3.new(18, 1.2, 12),
+		color = Color3.fromRGB(102, 110, 102),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+	GrayboxPrimitives.MakePart({
+		name = "SewerTurbineHub",
+		position = Vector3.new(0, 0.85, -426),
+		size = Vector3.new(2.2, 1.7, 2.2),
+		color = Color3.fromRGB(58, 64, 58),
+		material = Enum.Material.Metal,
+		parent = room,
+	})
+	makeSweepingHazard(
+		room,
+		"SewerTurbineSweeper",
+		Vector3.new(0, 1.35, -426),
+		Vector3.new(17, 0.75, 0.75),
+		"Spin",
+		"Y",
+		0,
+		1.55,
+		0
+	)
+
+	-- Section 3: Moving Sewer Barges + Final Sprint Rafts (Z: -432 to -496)
+	GrayboxPrimitives.MakePart({
+		name = "SewerBargeDock_1",
+		position = Vector3.new(0, -0.6, -440),
+		size = Vector3.new(8.0, 1.2, 6.0),
+		color = Color3.fromRGB(116, 108, 92),
+		material = Enum.Material.WoodPlanks,
+		parent = room,
+	})
+	makeMovingPlatform(
+		room,
+		"SewerBarge_1",
+		Vector3.new(0, -0.6, -450),
+		Vector3.new(8.0, 1.2, 6.5),
+		Color3.fromRGB(196, 122, 46),
+		"X",
+		5.5,
+		1.3,
+		0
+	)
+	GrayboxPrimitives.MakePart({
+		name = "SewerBargeDock_2",
+		position = Vector3.new(0, -0.6, -460),
+		size = Vector3.new(8.5, 1.2, 6.0),
+		color = Color3.fromRGB(116, 108, 92),
+		material = Enum.Material.WoodPlanks,
+		parent = room,
+	})
+	makeMovingPlatform(
+		room,
+		"SewerBarge_2",
+		Vector3.new(0, -0.6, -470),
+		Vector3.new(8.0, 1.2, 6.5),
+		Color3.fromRGB(196, 122, 46),
+		"X",
+		5.5,
+		1.4,
+		math.pi
+	)
+
+	local section3Platforms = {
+		{
+			order = 1,
+			pos = Vector3.new(0.0, -0.6, -480),
+			size = Vector3.new(7.5, 1.2, 6.0),
+			moving = true,
+			phase = 1.4,
+		},
+		{
+			order = 2,
+			pos = Vector3.new(0.0, -0.6, -489),
+			size = Vector3.new(8.0, 1.2, 6.0),
+			moving = false,
+			phase = 0,
+		},
+	}
+	for _, cfg in section3Platforms do
+		local platform = GrayboxPrimitives.MakePart({
+			name = `Debris_S3_{cfg.order}`,
+			position = cfg.pos,
+			size = cfg.size,
+			color = if cfg.moving
+				then Color3.fromRGB(205, 128, 52)
+				else Color3.fromRGB(122, 108, 86),
+			material = Enum.Material.WoodPlanks,
+			parent = room,
+		})
+		local attrs: { [string]: any } = {
+			[Tags.Attributes.Section] = 3,
+			[Tags.Attributes.Order] = cfg.order,
+			[Tags.Attributes.Chapter] = CHAPTER_NAME,
+		}
+		if cfg.moving then
+			attrs[Tags.Attributes.Moving] = true
+			attrs[Tags.Attributes.Phase] = cfg.phase
 		end
 		GrayboxPrimitives.TagInstance(platform, Tags.Names.DebrisPlatform, attrs)
 	end
@@ -848,14 +1296,14 @@ local function buildSewerTunnel(parent: Instance)
 		room,
 		"PreRat",
 		CHAPTER_NAME,
-		Vector3.new(0, 0.1, -289),
+		Vector3.new(0, 0.1, -504),
 		Vector3.new(8, 0.2, 6)
 	)
 
 	GrayboxPrimitives.MakeSign(
 		room,
 		"TOXIC SEWAGE — HOP THE DEBRIS",
-		facePlusZ(Vector3.new(0, 12.2, -188)),
+		facePlusZ(Vector3.new(0, 12.2, -298)),
 		Vector3.new(13, 1.8, 0.3),
 		Color3.fromRGB(24, 48, 24),
 		Color3.fromRGB(140, 255, 110)
@@ -864,7 +1312,7 @@ local function buildSewerTunnel(parent: Instance)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"GIANT RAT LAIR AHEAD",
-		facePlusZ(Vector3.new(0, 12.6, -295.6)),
+		facePlusZ(Vector3.new(0, 12.6, -510.6)),
 		Vector3.new(11, 1.8, 0.3),
 		Color3.fromRGB(54, 24, 24),
 		Color3.fromRGB(255, 130, 110)
@@ -874,23 +1322,22 @@ local function buildSewerTunnel(parent: Instance)
 		room,
 		"SewerDrop",
 		CHAPTER_NAME,
-		CFrame.new(0, 5, -183),
+		CFrame.new(0, 5, -293),
 		Vector3.new(24, 10, 10)
 	)
 
-	addCeilingLight(room, Vector3.new(0, 17.7, -188), Vector3.new(8, 0.3, 1.6), 40)
-	addCeilingLight(room, Vector3.new(0, 17.7, -216), Vector3.new(8, 0.3, 1.6), 40)
-	addCeilingLight(room, Vector3.new(0, 17.7, -246), Vector3.new(8, 0.3, 1.6), 40)
-	addCeilingLight(room, Vector3.new(0, 17.7, -276), Vector3.new(8, 0.3, 1.6), 40)
+	for _, lightZ in { -298, -330, -362, -396, -430, -464, -498 } do
+		addCeilingLight(room, Vector3.new(0, 17.7, lightZ), Vector3.new(8, 0.3, 1.6), 44)
+	end
 end
 
-local function buildBigKimPlushie(parent: Instance, basePosition: Vector3)
+local function buildBigKimPlushie(parent: Instance, basePosition: Vector3, lookAtZ: number)
 	local model = Instance.new("Model")
 	model.Name = "BigKimPlushie"
 	model.Parent = parent
 
-	-- Facing toward rat spawn at (0, 0, -329)
-	local facing = CFrame.lookAt(basePosition, Vector3.new(0, basePosition.Y, -329))
+	-- Facing toward rat spawn
+	local facing = CFrame.lookAt(basePosition, Vector3.new(0, basePosition.Y, lookAtZ))
 
 	-- Suit torso
 	GrayboxPrimitives.MakePart({
@@ -947,10 +1394,12 @@ local function buildBigKimPlushie(parent: Instance, basePosition: Vector3)
 end
 
 local function buildRatArenaAndExit(parent: Instance)
+	local arenaCenterZ = -532
+	local ratSpawnZ = arenaCenterZ - 12 -- -544
 	local arena = GrayboxPrimitives.MakeRoom(
 		parent,
 		"RatArena",
-		Vector3.new(0, 9, -317),
+		Vector3.new(0, 9, arenaCenterZ),
 		Vector3.new(46, 18, 40),
 		Color3.fromRGB(78, 84, 78),
 		Color3.fromRGB(64, 68, 66),
@@ -963,7 +1412,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	-- RatArena invisible bounds volume
 	local arenaBounds = GrayboxPrimitives.MakePart({
 		name = "RatArenaBounds",
-		position = Vector3.new(0, 9, -317),
+		position = Vector3.new(0, 9, arenaCenterZ),
 		size = Vector3.new(46, 18, 40),
 		color = Color3.fromRGB(255, 100, 100),
 		transparency = 1,
@@ -978,7 +1427,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	-- LooseGrate floor zone in center of arena
 	local looseGrate = GrayboxPrimitives.MakePart({
 		name = "LooseGrate",
-		position = Vector3.new(0, 0.08, -317),
+		position = Vector3.new(0, 0.08, arenaCenterZ),
 		size = Vector3.new(12, 0.16, 10),
 		color = Color3.fromRGB(52, 56, 60),
 		material = Enum.Material.DiamondPlate,
@@ -1016,7 +1465,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	-- High-contrast caution border frame around LooseGrate
 	GrayboxPrimitives.MakePart({
 		name = "LooseGrateTrim_Front",
-		position = Vector3.new(0, 0.06, -311.7),
+		position = Vector3.new(0, 0.06, arenaCenterZ + 5.3),
 		size = Vector3.new(13.2, 0.12, 0.6),
 		color = Color3.fromRGB(235, 185, 45),
 		canCollide = false,
@@ -1024,7 +1473,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "LooseGrateTrim_Back",
-		position = Vector3.new(0, 0.06, -322.3),
+		position = Vector3.new(0, 0.06, arenaCenterZ - 5.3),
 		size = Vector3.new(13.2, 0.12, 0.6),
 		color = Color3.fromRGB(235, 185, 45),
 		canCollide = false,
@@ -1032,7 +1481,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "LooseGrateTrim_Left",
-		position = Vector3.new(-6.3, 0.06, -317),
+		position = Vector3.new(-6.3, 0.06, arenaCenterZ),
 		size = Vector3.new(0.6, 0.12, 10),
 		color = Color3.fromRGB(235, 185, 45),
 		canCollide = false,
@@ -1040,7 +1489,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "LooseGrateTrim_Right",
-		position = Vector3.new(6.3, 0.06, -317),
+		position = Vector3.new(6.3, 0.06, arenaCenterZ),
 		size = Vector3.new(0.6, 0.12, 10),
 		color = Color3.fromRGB(235, 185, 45),
 		canCollide = false,
@@ -1050,7 +1499,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	-- Visual rat spawn pad marker at north/back center
 	GrayboxPrimitives.MakePart({
 		name = "RatSpawnMarker",
-		position = Vector3.new(0, 0.04, -329),
+		position = Vector3.new(0, 0.04, ratSpawnZ),
 		size = Vector3.new(6, 0.08, 6),
 		color = Color3.fromRGB(165, 58, 52),
 		material = Enum.Material.SmoothPlastic,
@@ -1061,7 +1510,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	})
 
 	-- PlushieStation right in player entry sightline facing BOTH rat spawn and LooseGrate
-	local pedestalPos = Vector3.new(5, 1.6, -309)
+	local pedestalPos = Vector3.new(5, 1.6, arenaCenterZ + 8)
 	local plushieStation = GrayboxPrimitives.MakePart({
 		name = "PlushieStation",
 		position = pedestalPos,
@@ -1080,7 +1529,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	stationLight.Color = Color3.fromRGB(255, 224, 120)
 	stationLight.Parent = plushieStation
 
-	buildBigKimPlushie(arena, Vector3.new(pedestalPos.X, 3.2, pedestalPos.Z))
+	buildBigKimPlushie(arena, Vector3.new(pedestalPos.X, 3.2, pedestalPos.Z), ratSpawnZ)
 
 	GrayboxPrimitives.MakeSign(
 		arena,
@@ -1095,7 +1544,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	local ratExitGate = GrayboxPrimitives.MakeDoor(
 		arena,
 		"RatExitGate",
-		CFrame.new(0, 5.5, -337.5),
+		CFrame.new(0, 5.5, arenaCenterZ - 20.5),
 		Vector3.new(10, 11, 1.0),
 		ChapterConfig.Gates.RatExitGate,
 		Color3.fromRGB(72, 76, 86),
@@ -1107,7 +1556,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	-- Backing panel for progress indicator lights
 	GrayboxPrimitives.MakePart({
 		name = "StageLightPanel",
-		position = Vector3.new(0, 12.6, -336.9),
+		position = Vector3.new(0, 12.6, arenaCenterZ - 19.9),
 		size = Vector3.new(9.8, 2.4, 0.3),
 		color = Color3.fromRGB(28, 30, 34),
 		material = Enum.Material.Metal,
@@ -1117,7 +1566,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	for i, xPos in { -3.2, 0, 3.2 } do
 		local stageLight = GrayboxPrimitives.MakePart({
 			name = `StageLight{i}`,
-			position = Vector3.new(xPos, 12.6, -336.65),
+			position = Vector3.new(xPos, 12.6, arenaCenterZ - 19.65),
 			size = Vector3.new(2.2, 1.4, 0.5),
 			color = DIM_LIGHT_COLOR,
 			material = Enum.Material.SmoothPlastic,
@@ -1130,7 +1579,7 @@ local function buildRatArenaAndExit(parent: Instance)
 	GrayboxPrimitives.MakeSign(
 		arena,
 		"EXIT GATE — 3 HITS",
-		facePlusZ(Vector3.new(0, 15.2, -336.7)),
+		facePlusZ(Vector3.new(0, 15.2, arenaCenterZ - 19.7)),
 		Vector3.new(10, 1.6, 0.3),
 		Color3.fromRGB(26, 36, 30),
 		Color3.fromRGB(165, 245, 165)
@@ -1140,52 +1589,111 @@ local function buildRatArenaAndExit(parent: Instance)
 		arena,
 		"RatArenaEntry",
 		CHAPTER_NAME,
-		CFrame.new(0, 5, -304),
+		CFrame.new(0, 5, arenaCenterZ + 13),
 		Vector3.new(26, 10, 12)
 	)
 
-	addCeilingLight(arena, Vector3.new(-10, 17.7, -310), Vector3.new(8, 0.3, 1.6), 44)
-	addCeilingLight(arena, Vector3.new(10, 17.7, -310), Vector3.new(8, 0.3, 1.6), 44)
-	addCeilingLight(arena, Vector3.new(0, 17.7, -327), Vector3.new(10, 0.3, 1.8), 48)
+	addCeilingLight(arena, Vector3.new(-10, 17.7, arenaCenterZ + 7), Vector3.new(8, 0.3, 1.6), 44)
+	addCeilingLight(arena, Vector3.new(10, 17.7, arenaCenterZ + 7), Vector3.new(8, 0.3, 1.6), 44)
+	addCeilingLight(arena, Vector3.new(0, 17.7, arenaCenterZ - 10), Vector3.new(10, 0.3, 1.8), 48)
 
-	-- Short Exit Tunnel beyond RatExitGate
-	local exitTunnel = GrayboxPrimitives.MakeRoom(
+	-- Expanded Escape Shaft Climb beyond RatExitGate (Z: -635 to -553, height 28)
+	local exitShaft = GrayboxPrimitives.MakeRoom(
 		parent,
-		"ExitTunnel",
-		Vector3.new(0, 7, -349),
-		Vector3.new(14, 14, 22),
-		Color3.fromRGB(88, 108, 92),
-		Color3.fromRGB(72, 86, 74),
+		"EscapeShaft",
+		Vector3.new(0, 14, -594),
+		Vector3.new(20, 28, 82),
+		Color3.fromRGB(84, 102, 88),
+		Color3.fromRGB(68, 80, 72),
 		{
 			plusZ = { fullOpen = true },
 		}
 	)
 
+	GrayboxPrimitives.MakeNarrativeZone(
+		exitShaft,
+		"EscapeShaft",
+		CHAPTER_NAME,
+		CFrame.new(0, 5, -560),
+		Vector3.new(18, 10, 10)
+	)
+
+	-- Ascending stepped maintenance climb from Y=0 up to the lift
+	local climbSteps = {
+		{ x = -4.0, y = 1.5, z = -566, w = 7.5, l = 6.0 },
+		{ x = 4.0, y = 3.5, z = -576, w = 7.5, l = 6.0 },
+		{ x = -4.0, y = 5.5, z = -586, w = 7.5, l = 6.0 },
+		{ x = 0.0, y = 7.5, z = -596, w = 8.5, l = 6.0 },
+	}
+	for i, step in climbSteps do
+		GrayboxPrimitives.MakePart({
+			name = `EscapeStep_{i}`,
+			position = Vector3.new(step.x, step.y, step.z),
+			size = Vector3.new(step.w, 1.0, step.l),
+			color = Color3.fromRGB(118, 134, 122),
+			material = Enum.Material.DiamondPlate,
+			parent = exitShaft,
+		})
+	end
+
+	-- Vertical maintenance lift riding from Y=7.5 up to Y=14.5
+	makeMovingPlatform(
+		exitShaft,
+		"EscapeShaftLift",
+		Vector3.new(0, 11.0, -607),
+		Vector3.new(8.5, 1.2, 7.0),
+		Color3.fromRGB(58, 178, 112),
+		"Y",
+		3.5,
+		1.35,
+		0
+	)
+
+	-- Elevated surface exit catwalk (Z: -635 to -613, Y=14)
+	GrayboxPrimitives.MakePart({
+		name = "SurfaceExitCatwalk",
+		position = Vector3.new(0, 14.0, -624),
+		size = Vector3.new(18, 1.2, 22),
+		color = Color3.fromRGB(108, 128, 112),
+		material = Enum.Material.Concrete,
+		parent = exitShaft,
+	})
+
 	local sewerExit = GrayboxPrimitives.MakePart({
 		name = "SewerExit",
-		position = Vector3.new(0, 5, -354),
-		size = Vector3.new(12, 10, 6),
+		position = Vector3.new(0, 19.2, -629),
+		size = Vector3.new(14, 10, 6),
 		color = Color3.fromRGB(68, 235, 125),
 		material = Enum.Material.Neon,
 		transparency = 0.7,
 		canCollide = false,
 		castShadow = false,
-		parent = exitTunnel,
+		parent = exitShaft,
 	})
 	GrayboxPrimitives.TagInstance(sewerExit, Tags.Names.SewerExit, {
 		[Tags.Attributes.Chapter] = CHAPTER_NAME,
 	})
 
 	GrayboxPrimitives.MakeSign(
-		exitTunnel,
-		"EXIT",
-		facePlusZ(Vector3.new(0, 8, -359.4)),
-		Vector3.new(8, 3.2, 0.3),
+		exitShaft,
+		"CLIMB TO THE SURFACE!",
+		facePlusZ(Vector3.new(0, 12.2, -562)),
+		Vector3.new(12, 2.0, 0.3),
+		Color3.fromRGB(22, 92, 48),
+		Color3.fromRGB(235, 255, 235)
+	)
+	GrayboxPrimitives.MakeSign(
+		exitShaft,
+		"SURFACE EXIT",
+		facePlusZ(Vector3.new(0, 22.0, -634.4)),
+		Vector3.new(11, 3.2, 0.3),
 		Color3.fromRGB(22, 120, 56),
 		Color3.fromRGB(245, 255, 245)
 	)
 
-	addCeilingLight(exitTunnel, Vector3.new(0, 13.7, -348))
+	addCeilingLight(exitShaft, Vector3.new(0, 27.6, -568), Vector3.new(8, 0.3, 1.6), 44)
+	addCeilingLight(exitShaft, Vector3.new(0, 27.6, -598), Vector3.new(8, 0.3, 1.6), 44)
+	addCeilingLight(exitShaft, Vector3.new(0, 27.6, -626), Vector3.new(8, 0.3, 1.6), 44)
 end
 
 function Chapter1Builder.Build(parent: Instance?): Folder
@@ -1208,6 +1716,7 @@ function Chapter1Builder.Build(parent: Instance?): Folder
 	buildPrisonCell(folder)
 	buildGuardCorridor(folder)
 	buildLaserRoom(folder)
+	buildSecurityCatwalk(folder)
 	buildMaintenanceRoom(folder)
 	buildSewerTunnel(folder)
 	buildRatArenaAndExit(folder)

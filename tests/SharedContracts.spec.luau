@@ -63,6 +63,8 @@ return {
 			"MansionGarageExit",
 			"MansionGarageDoor",
 			"MansionGetawayCar",
+			"MovingPlatform",
+			"SweepingHazard",
 		}
 		assertUniqueNonEmptyStrings(Tags.Names, expectedTags, "Tags.Names")
 
@@ -77,6 +79,12 @@ return {
 			"PairId",
 			"Role",
 			"Moving",
+			"Axis",
+			"Distance",
+			"Speed",
+			"Phase",
+			"Mode",
+			"FailureReason",
 		}
 		assertUniqueNonEmptyStrings(Tags.Attributes, expectedAttributes, "Tags.Attributes")
 
@@ -94,6 +102,7 @@ return {
 		)
 
 		assert(Tags.HazardKinds.Sewage == "Sewage", "Tags.HazardKinds.Sewage must be 'Sewage'")
+		assert(Tags.HazardKinds.Pit == "Pit", "Tags.HazardKinds.Pit must be 'Pit'")
 	end,
 
 	["Remotes defines all 16 unique RemoteEvent names"] = function()
@@ -215,6 +224,8 @@ return {
 			"CaughtByGuard",
 			"HitByLaser",
 			"FellInSewage",
+			"FellInPit",
+			"HitBySweeper",
 			"HitByRat",
 			"MansionDebris",
 			"MansionTimeout",

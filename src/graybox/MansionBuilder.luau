@@ -400,6 +400,414 @@ local function buildPedestalAndTrophy(room: Instance)
 	end
 end
 
+local function makeMansionMovingPlatform(
+	parent: Instance,
+	name: string,
+	position: Vector3,
+	size: Vector3,
+	axis: string,
+	distance: number,
+	speed: number,
+	phase: number
+): Part
+	local platform = GrayboxPrimitives.MakePart({
+		name = name,
+		position = position,
+		size = size,
+		color = Color3.fromRGB(224, 180, 56),
+		material = Enum.Material.Metal,
+		parent = parent,
+	})
+	GrayboxPrimitives.TagInstance(platform, Tags.Names.MovingPlatform, {
+		[Tags.Attributes.Chapter] = CHAPTER_NAME,
+		[Tags.Attributes.Axis] = axis,
+		[Tags.Attributes.Distance] = distance,
+		[Tags.Attributes.Speed] = speed,
+		[Tags.Attributes.Phase] = phase,
+	})
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "MansionMovingGui"
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 20
+	gui.Parent = platform
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = "◄  ◆  ►"
+	label.TextColor3 = Color3.fromRGB(48, 22, 18)
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBlack
+	label.Parent = gui
+
+	return platform
+end
+
+local function makeMansionSweeper(
+	parent: Instance,
+	name: string,
+	position: Vector3,
+	size: Vector3,
+	mode: string,
+	axis: string,
+	distance: number,
+	speed: number,
+	phase: number
+): Part
+	local beam = GrayboxPrimitives.MakePart({
+		name = name,
+		position = position,
+		size = size,
+		color = Color3.fromRGB(255, 68, 52),
+		material = Enum.Material.Neon,
+		canCollide = false,
+		castShadow = false,
+		parent = parent,
+	})
+	GrayboxPrimitives.TagInstance(beam, Tags.Names.SweepingHazard, {
+		[Tags.Attributes.Chapter] = CHAPTER_NAME,
+		[Tags.Attributes.Mode] = mode,
+		[Tags.Attributes.Axis] = axis,
+		[Tags.Attributes.Distance] = distance,
+		[Tags.Attributes.Speed] = speed,
+		[Tags.Attributes.Phase] = phase,
+		[Tags.Attributes.FailureReason] = "HitBySweeper",
+	})
+	return beam
+end
+
+local function buildGrandFoyer(parent: Instance)
+	-- Interior X: [-15, 15] (30 wide), Y: [0, 18], Z: [100, 190] (90 long)
+	local room = GrayboxPrimitives.MakeRoom(
+		parent,
+		"GrandFoyer",
+		ORIGIN + Vector3.new(0, 9, 145),
+		Vector3.new(30, 18, 90),
+		Color3.fromRGB(128, 44, 50),
+		Color3.fromRGB(108, 88, 66),
+		{
+			omitFloor = true,
+			minusZ = { width = 12, height = 12, offset = 0 },
+		}
+	)
+
+	-- Entry landing (Z: 170 to 190, top Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "FoyerEntryLanding",
+		position = ORIGIN + Vector3.new(0, -6, 180),
+		size = Vector3.new(32, 12, 20),
+		color = Color3.fromRGB(122, 98, 72),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+	-- Far gallery landing (Z: 100 to 112, top Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "FoyerExitLanding",
+		position = ORIGIN + Vector3.new(0, -6, 106),
+		size = Vector3.new(32, 12, 12),
+		color = Color3.fromRGB(122, 98, 72),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+
+	-- Pit floor & side pit walls (Y=-12 to Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "FoyerPitFloor",
+		position = ORIGIN + Vector3.new(0, -12.5, 145),
+		size = Vector3.new(32, 1, 90),
+		color = Color3.fromRGB(36, 20, 22),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+	for _, xSign in { -1, 1 } do
+		GrayboxPrimitives.MakePart({
+			name = if xSign < 0 then "FoyerPitWall_MinusX" else "FoyerPitWall_PlusX",
+			position = ORIGIN + Vector3.new(xSign * 15.5, -6, 145),
+			size = Vector3.new(1, 12, 90),
+			color = Color3.fromRGB(82, 32, 36),
+			material = Enum.Material.Concrete,
+			parent = room,
+		})
+	end
+
+	-- Sunken security laser pit hazard (Z: 112 to 170)
+	local pitHazard = GrayboxPrimitives.MakePart({
+		name = "FoyerPitHazard",
+		position = ORIGIN + Vector3.new(0, -8.8, 141),
+		size = Vector3.new(30, 4.5, 58),
+		color = Color3.fromRGB(220, 42, 52),
+		material = Enum.Material.Neon,
+		transparency = 0.42,
+		canCollide = false,
+		castShadow = false,
+		parent = room,
+	})
+	GrayboxPrimitives.TagInstance(pitHazard, Tags.Names.HazardVolume, {
+		[Tags.Attributes.Kind] = Tags.HazardKinds.Pit,
+		[Tags.Attributes.Chapter] = CHAPTER_NAME,
+	})
+
+	-- Spawn pad & starting checkpoint facing -Z toward chandelier chasm
+	local spawnPad = GrayboxPrimitives.MakeSpawnPad(
+		room,
+		CHAPTER_NAME,
+		ORIGIN + Vector3.new(0, 0.15, 184),
+		Vector3.new(6, 0.3, 6)
+	)
+	spawnPad.Enabled = false
+	spawnPad.CFrame = faceMinusZ(ORIGIN + Vector3.new(0, 0.15, 184))
+
+	local startCheckpoint = GrayboxPrimitives.MakeCheckpointPad(
+		room,
+		"MansionStart",
+		CHAPTER_NAME,
+		ORIGIN + Vector3.new(0, 0.1, 176),
+		Vector3.new(8, 0.2, 6)
+	)
+	startCheckpoint.CFrame = faceMinusZ(ORIGIN + Vector3.new(0, 0.1, 176))
+
+	-- Chandelier Chasm Obby platforms
+	GrayboxPrimitives.MakePart({
+		name = "FoyerBalcony_1",
+		position = ORIGIN + Vector3.new(0, -0.5, 162),
+		size = Vector3.new(9.5, 1.2, 6.0),
+		color = Color3.fromRGB(168, 32, 40),
+		material = Enum.Material.Fabric,
+		parent = room,
+	})
+	makeMansionMovingPlatform(
+		room,
+		"FoyerSlider_1",
+		ORIGIN + Vector3.new(0, -0.5, 152),
+		Vector3.new(8.5, 1.2, 6.5),
+		"X",
+		6.0,
+		1.25,
+		0
+	)
+	GrayboxPrimitives.MakePart({
+		name = "FoyerChandelierIsland",
+		position = ORIGIN + Vector3.new(0, -0.5, 139),
+		size = Vector3.new(18, 1.2, 14),
+		color = Color3.fromRGB(218, 206, 186),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+	GrayboxPrimitives.MakePart({
+		name = "ChandelierHub",
+		position = ORIGIN + Vector3.new(0, 0.9, 139),
+		size = Vector3.new(2.4, 1.8, 2.4),
+		color = Color3.fromRGB(228, 186, 54),
+		material = Enum.Material.Metal,
+		parent = room,
+	})
+	makeMansionSweeper(
+		room,
+		"FoyerSpinSweeper",
+		ORIGIN + Vector3.new(0, 1.35, 139),
+		Vector3.new(16, 0.75, 0.75),
+		"Spin",
+		"Y",
+		0,
+		1.45,
+		0
+	)
+	makeMansionMovingPlatform(
+		room,
+		"FoyerSlider_2",
+		ORIGIN + Vector3.new(0, -0.5, 125),
+		Vector3.new(8.5, 1.2, 6.5),
+		"X",
+		6.0,
+		1.3,
+		math.pi
+	)
+	GrayboxPrimitives.MakePart({
+		name = "FoyerBalcony_2",
+		position = ORIGIN + Vector3.new(0, -0.5, 116.5),
+		size = Vector3.new(9.5, 1.2, 5.5),
+		color = Color3.fromRGB(168, 32, 40),
+		material = Enum.Material.Fabric,
+		parent = room,
+	})
+
+	GrayboxPrimitives.MakeSign(
+		room,
+		"BIG KIM'S PALACE — CHANDELIER FOYER",
+		facePlusZ(ORIGIN + Vector3.new(0, 14.2, 170)),
+		Vector3.new(15, 2.0, 0.3),
+		Color3.fromRGB(64, 18, 22),
+		Color3.fromRGB(255, 222, 96)
+	)
+	GrayboxPrimitives.MakeSign(
+		room,
+		"PORTRAIT LASER GALLERY →",
+		facePlusZ(ORIGIN + Vector3.new(0, 13.6, 100.4)),
+		Vector3.new(12, 1.8, 0.3),
+		Color3.fromRGB(52, 22, 24),
+		Color3.fromRGB(255, 140, 120)
+	)
+
+	GrayboxPrimitives.MakeNarrativeZone(
+		room,
+		"MansionFoyer",
+		CHAPTER_NAME,
+		CFrame.new(ORIGIN + Vector3.new(0, 5, 178)),
+		Vector3.new(26, 10, 14)
+	)
+
+	addCeilingLight(room, ORIGIN + Vector3.new(0, 17.6, 176), Vector3.new(8, 0.3, 1.8))
+	addCeilingLight(room, ORIGIN + Vector3.new(0, 17.6, 139), Vector3.new(10, 0.3, 2.0))
+	addCeilingLight(room, ORIGIN + Vector3.new(0, 17.6, 108), Vector3.new(8, 0.3, 1.8))
+end
+
+local function buildPortraitGallery(parent: Instance)
+	-- Interior X: [-10, 10] (20 wide), Y: [0, 16], Z: [1, 99] (98 long)
+	local room = GrayboxPrimitives.MakeRoom(
+		parent,
+		"PortraitGallery",
+		ORIGIN + Vector3.new(0, 8, 50),
+		Vector3.new(20, 16, 98),
+		Color3.fromRGB(112, 38, 44),
+		Color3.fromRGB(96, 82, 68),
+		{
+			plusZ = { fullOpen = true },
+			minusZ = { width = 12, height = 12, offset = 0 },
+		}
+	)
+
+	local galleryCheckpoint = GrayboxPrimitives.MakeCheckpointPad(
+		room,
+		"MansionGallery",
+		CHAPTER_NAME,
+		ORIGIN + Vector3.new(0, 0.1, 93),
+		Vector3.new(8, 0.2, 6)
+	)
+	galleryCheckpoint.CFrame = faceMinusZ(ORIGIN + Vector3.new(0, 0.1, 93))
+
+	-- Red carpet runner
+	GrayboxPrimitives.MakePart({
+		name = "GalleryCarpet",
+		position = ORIGIN + Vector3.new(0, 0.04, 50),
+		size = Vector3.new(8.0, 0.08, 96),
+		color = Color3.fromRGB(158, 24, 34),
+		material = Enum.Material.Fabric,
+		canCollide = false,
+		castShadow = false,
+		parent = room,
+	})
+
+	-- Decorative gilded portraits along both walls
+	for i, zPos in { 84, 64, 44, 24 } do
+		for _, xSide in { -9.75, 9.75 } do
+			GrayboxPrimitives.MakePart({
+				name = `PortraitFrame_{i}`,
+				position = ORIGIN + Vector3.new(xSide, 8.5, zPos),
+				size = Vector3.new(0.35, 6.2, 5.2),
+				color = Color3.fromRGB(228, 186, 54),
+				material = Enum.Material.Metal,
+				canCollide = false,
+				parent = room,
+			})
+			GrayboxPrimitives.MakePart({
+				name = `PortraitCanvas_{i}`,
+				position = ORIGIN + Vector3.new(if xSide < 0 then -9.52 else 9.52, 8.5, zPos),
+				size = Vector3.new(0.12, 5.2, 4.2),
+				color = Color3.fromRGB(68, 28, 34),
+				material = Enum.Material.Fabric,
+				canCollide = false,
+				parent = room,
+			})
+		end
+	end
+
+	-- 6 Mansion security laser pairs
+	local laserConfigs = {
+		{ order = 1, z = 80, y = 2.5 },
+		{ order = 2, z = 68, y = 2.8 },
+		{ order = 3, z = 56, y = 2.5 },
+		{ order = 4, z = 34, y = 3.0 },
+		{ order = 5, z = 22, y = 2.5 },
+		{ order = 6, z = 10, y = 3.2 },
+	}
+	for _, cfg in laserConfigs do
+		local pairId = `MansionLaser{cfg.order}`
+		local startMount = GrayboxPrimitives.MakePart({
+			name = `{pairId}_Start`,
+			position = ORIGIN + Vector3.new(-9.4, cfg.y, cfg.z),
+			size = Vector3.new(1.2, 1.6, 1.6),
+			color = Color3.fromRGB(210, 170, 52),
+			material = Enum.Material.Metal,
+			parent = room,
+		})
+		GrayboxPrimitives.TagInstance(startMount, Tags.Names.LaserEmitter, {
+			[Tags.Attributes.Order] = cfg.order,
+			[Tags.Attributes.PairId] = pairId,
+			[Tags.Attributes.Role] = "Start",
+			[Tags.Attributes.Chapter] = CHAPTER_NAME,
+		})
+
+		local endMount = GrayboxPrimitives.MakePart({
+			name = `{pairId}_End`,
+			position = ORIGIN + Vector3.new(9.4, cfg.y, cfg.z),
+			size = Vector3.new(1.2, 1.6, 1.6),
+			color = Color3.fromRGB(210, 170, 52),
+			material = Enum.Material.Metal,
+			parent = room,
+		})
+		GrayboxPrimitives.TagInstance(endMount, Tags.Names.LaserEmitter, {
+			[Tags.Attributes.Order] = cfg.order,
+			[Tags.Attributes.PairId] = pairId,
+			[Tags.Attributes.Role] = "End",
+			[Tags.Attributes.Chapter] = CHAPTER_NAME,
+		})
+	end
+
+	-- Mid-gallery sliding low sweeper beam
+	makeMansionSweeper(
+		room,
+		"GallerySlideSweeper",
+		ORIGIN + Vector3.new(0, 1.5, 45),
+		Vector3.new(18, 0.75, 0.75),
+		"Slide",
+		"Z",
+		6.5,
+		1.55,
+		0
+	)
+
+	GrayboxPrimitives.MakeSign(
+		room,
+		"ROYAL PORTRAIT GALLERY — WATCH THE LASERS",
+		facePlusZ(ORIGIN + Vector3.new(0, 13.4, 86)),
+		Vector3.new(14, 1.8, 0.3),
+		Color3.fromRGB(54, 20, 24),
+		Color3.fromRGB(255, 214, 96)
+	)
+	GrayboxPrimitives.MakeSign(
+		room,
+		"ROYAL BEDROOM AHEAD",
+		facePlusZ(ORIGIN + Vector3.new(0, 13.4, 1.4)),
+		Vector3.new(12, 1.8, 0.3),
+		Color3.fromRGB(64, 18, 22),
+		Color3.fromRGB(255, 224, 96)
+	)
+
+	GrayboxPrimitives.MakeNarrativeZone(
+		room,
+		"MansionGallery",
+		CHAPTER_NAME,
+		CFrame.new(ORIGIN + Vector3.new(0, 5, 92)),
+		Vector3.new(18, 10, 12)
+	)
+
+	for _, lightZ in { 88, 64, 40, 16 } do
+		addCeilingLight(room, ORIGIN + Vector3.new(0, 15.6, lightZ), Vector3.new(6, 0.3, 1.6))
+	end
+end
+
 local function buildBedroom(parent: Instance)
 	-- Interior X: [-15, 15] (30 wide), Y: [0, 16], Z: [-34, 0] (34 long)
 	local room = GrayboxPrimitives.MakeRoom(
@@ -410,29 +818,20 @@ local function buildBedroom(parent: Instance)
 		Color3.fromRGB(132, 42, 48),
 		Color3.fromRGB(118, 92, 66),
 		{
+			plusZ = { fullOpen = true },
 			minusZ = { width = 12, height = 12, offset = 0 },
 		}
 	)
 
-	-- Spawn pad (Enabled = false automatically for non-Chapter1 chapters)
-	local spawnPad = GrayboxPrimitives.MakeSpawnPad(
+	-- Bedroom checkpoint right inside doorway so debris deaths retry from Bedroom
+	local bedroomCheckpoint = GrayboxPrimitives.MakeCheckpointPad(
 		room,
+		"MansionBedroom",
 		CHAPTER_NAME,
-		ORIGIN + Vector3.new(0, 0.15, -5),
-		Vector3.new(6, 0.3, 6)
+		ORIGIN + Vector3.new(0, 0.1, -6.5),
+		Vector3.new(8, 0.2, 5)
 	)
-	spawnPad.Enabled = false
-	spawnPad.CFrame = faceMinusZ(ORIGIN + Vector3.new(0, 0.15, -5))
-
-	-- Starting checkpoint near entry, facing pedestal and hallway door
-	local startCheckpoint = GrayboxPrimitives.MakeCheckpointPad(
-		room,
-		"MansionStart",
-		CHAPTER_NAME,
-		ORIGIN + Vector3.new(0, 0.1, -11.5),
-		Vector3.new(6, 0.2, 5)
-	)
-	startCheckpoint.CFrame = faceMinusZ(ORIGIN + Vector3.new(0, 0.1, -11.5))
+	bedroomCheckpoint.CFrame = faceMinusZ(ORIGIN + Vector3.new(0, 0.1, -6.5))
 
 	-- Red royal carpet runner from spawn straight through to hallway door
 	GrayboxPrimitives.MakePart({
@@ -669,6 +1068,29 @@ local function buildCollapsingHallway(parent: Instance)
 		Color3.fromRGB(245, 255, 245)
 	)
 
+	-- Low fallen-column hurdles along the collapsing hallway for sprint-jumping
+	local hurdleZs = { -64, -106, -134 }
+	for i, hurdleZ in hurdleZs do
+		GrayboxPrimitives.MakePart({
+			name = `HallwayHurdle_{i}`,
+			position = ORIGIN + Vector3.new(0, 1.0, hurdleZ),
+			size = Vector3.new(12, 2.0, 1.8),
+			color = Color3.fromRGB(218, 206, 188),
+			material = Enum.Material.Marble,
+			parent = room,
+		})
+		GrayboxPrimitives.MakePart({
+			name = `HallwayHurdleStripe_{i}`,
+			position = ORIGIN + Vector3.new(0, 2.04, hurdleZ),
+			size = Vector3.new(12, 0.12, 1.85),
+			color = Color3.fromRGB(245, 198, 54),
+			material = Enum.Material.Neon,
+			canCollide = false,
+			castShadow = false,
+			parent = room,
+		})
+	end
+
 	-- 8 CollapseZone anchors (Wave 1..4, Order 1..8) + matching overhead HallwaySegment1..8 props
 	local zoneSpecs = {
 		{ x = 0, z = -44, w = 10, l = 10, wave = 1 },
@@ -712,13 +1134,240 @@ local function buildCollapsingHallway(parent: Instance)
 	end
 end
 
+local function buildCourtyardChasmWing(parent: Instance)
+	-- Interior X: [-13, 13] (26 wide), Y: [0, 18], Z: [-276, -156] (120 long)
+	local room = GrayboxPrimitives.MakeRoom(
+		parent,
+		"CourtyardChasmWing",
+		ORIGIN + Vector3.new(0, 9, -216),
+		Vector3.new(26, 18, 120),
+		Color3.fromRGB(108, 42, 46),
+		Color3.fromRGB(78, 68, 62),
+		{
+			omitFloor = true,
+			plusZ = { fullOpen = true },
+			minusZ = { width = 14, height = 12, offset = 0 },
+		}
+	)
+
+	-- Entry balcony (Z: -168 to -156, top Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "CourtyardEntryBalcony",
+		position = ORIGIN + Vector3.new(0, -6, -162),
+		size = Vector3.new(28, 12, 12),
+		color = Color3.fromRGB(108, 92, 74),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+
+	-- Courtyard sprint runway (Z: -276 to -226, top Y=0)
+	GrayboxPrimitives.MakePart({
+		name = "CourtyardSprintFloor",
+		position = ORIGIN + Vector3.new(0, -6, -251),
+		size = Vector3.new(28, 12, 50),
+		color = Color3.fromRGB(102, 88, 74),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+
+	-- Chasm pit floor & walls under Z: [-226, -168]
+	GrayboxPrimitives.MakePart({
+		name = "CourtyardPitFloor",
+		position = ORIGIN + Vector3.new(0, -12.5, -197),
+		size = Vector3.new(28, 1, 58),
+		color = Color3.fromRGB(36, 18, 18),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+	for _, xSign in { -1, 1 } do
+		GrayboxPrimitives.MakePart({
+			name = if xSign < 0 then "CourtyardPitWall_MinusX" else "CourtyardPitWall_PlusX",
+			position = ORIGIN + Vector3.new(xSign * 13.5, -6, -197),
+			size = Vector3.new(1, 12, 58),
+			color = Color3.fromRGB(78, 30, 32),
+			material = Enum.Material.Concrete,
+			parent = room,
+		})
+	end
+
+	local chasmHazard = GrayboxPrimitives.MakePart({
+		name = "CourtyardPitHazard",
+		position = ORIGIN + Vector3.new(0, -8.8, -197),
+		size = Vector3.new(26, 4.5, 58),
+		color = Color3.fromRGB(235, 64, 38),
+		material = Enum.Material.Neon,
+		transparency = 0.38,
+		canCollide = false,
+		castShadow = false,
+		parent = room,
+	})
+	GrayboxPrimitives.TagInstance(chasmHazard, Tags.Names.HazardVolume, {
+		[Tags.Attributes.Kind] = Tags.HazardKinds.Pit,
+		[Tags.Attributes.Chapter] = CHAPTER_NAME,
+	})
+
+	-- Mid-chase checkpoint right before the crumbling chasm
+	local courtyardCheckpoint = GrayboxPrimitives.MakeCheckpointPad(
+		room,
+		"MansionCourtyard",
+		CHAPTER_NAME,
+		ORIGIN + Vector3.new(0, 0.1, -162),
+		Vector3.new(8, 0.2, 6)
+	)
+	courtyardCheckpoint.CFrame = faceMinusZ(ORIGIN + Vector3.new(0, 0.1, -162))
+
+	GrayboxPrimitives.MakeNarrativeZone(
+		room,
+		"MansionCourtyard",
+		CHAPTER_NAME,
+		CFrame.new(ORIGIN + Vector3.new(0, 5, -162)),
+		Vector3.new(22, 10, 10)
+	)
+
+	-- Stage A: Crumbling Chasm Parkour (Z: -168 to -226)
+	GrayboxPrimitives.MakePart({
+		name = "ChasmSlab_1",
+		position = ORIGIN + Vector3.new(-3.5, -0.5, -176),
+		size = Vector3.new(8.5, 1.2, 7.0),
+		color = Color3.fromRGB(196, 184, 166),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+	makeMansionMovingPlatform(
+		room,
+		"ChasmSlider_1",
+		ORIGIN + Vector3.new(0, -0.5, -187),
+		Vector3.new(8.5, 1.2, 6.5),
+		"X",
+		5.5,
+		1.45,
+		0
+	)
+	GrayboxPrimitives.MakePart({
+		name = "ChasmDeck_Center",
+		position = ORIGIN + Vector3.new(0, -0.5, -199),
+		size = Vector3.new(14, 1.2, 10),
+		color = Color3.fromRGB(196, 184, 166),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+	makeMansionMovingPlatform(
+		room,
+		"ChasmSlider_2",
+		ORIGIN + Vector3.new(0, -0.5, -211),
+		Vector3.new(8.5, 1.2, 6.5),
+		"X",
+		5.5,
+		1.5,
+		math.pi
+	)
+	GrayboxPrimitives.MakePart({
+		name = "ChasmSlab_3",
+		position = ORIGIN + Vector3.new(3.5, -0.5, -220),
+		size = Vector3.new(9.0, 1.2, 6.5),
+		color = Color3.fromRGB(196, 184, 166),
+		material = Enum.Material.Marble,
+		parent = room,
+	})
+
+	-- Stage B: Courtyard Sprint Sweepers & CollapseZones (Z: -226 to -276)
+	makeMansionSweeper(
+		room,
+		"CourtyardSweeper_1",
+		ORIGIN + Vector3.new(0, 1.5, -238),
+		Vector3.new(22, 0.75, 0.75),
+		"Slide",
+		"Z",
+		6.0,
+		1.65,
+		0
+	)
+	makeMansionSweeper(
+		room,
+		"CourtyardSweeper_2",
+		ORIGIN + Vector3.new(0, 1.5, -258),
+		Vector3.new(22, 0.75, 0.75),
+		"Slide",
+		"Z",
+		6.0,
+		1.75,
+		math.pi
+	)
+
+	-- Additional CollapseZones (Waves 5..7, Orders 9..13)
+	local extraZones = {
+		{ order = 9, x = 0, z = -199, w = 10, l = 9, wave = 5 },
+		{ order = 10, x = -4.0, z = -233, w = 10, l = 10, wave = 5 },
+		{ order = 11, x = 4.0, z = -245, w = 10, l = 10, wave = 6 },
+		{ order = 12, x = -3.5, z = -257, w = 10, l = 10, wave = 6 },
+		{ order = 13, x = 3.5, z = -268, w = 10, l = 10, wave = 7 },
+	}
+	for _, spec in extraZones do
+		local zone = GrayboxPrimitives.MakePart({
+			name = `CollapseZone_{spec.order}`,
+			position = ORIGIN + Vector3.new(spec.x, 0.25, spec.z),
+			size = Vector3.new(spec.w, 0.5, spec.l),
+			color = Color3.fromRGB(255, 92, 62),
+			transparency = 1,
+			canCollide = false,
+			castShadow = false,
+			parent = room,
+		})
+		GrayboxPrimitives.TagInstance(zone, Tags.Names.CollapseZone, {
+			[Tags.Attributes.Chapter] = CHAPTER_NAME,
+			[Tags.Attributes.Wave] = spec.wave,
+			[Tags.Attributes.Order] = spec.order,
+		})
+
+		local segment = GrayboxPrimitives.MakePart({
+			name = `HallwaySegment{spec.order}`,
+			position = ORIGIN + Vector3.new(spec.x, 17.15, spec.z),
+			size = Vector3.new(math.min(spec.w + 2, 18), 1.4, 2.2),
+			color = Color3.fromRGB(142, 132, 122),
+			material = Enum.Material.Concrete,
+			canCollide = true,
+			parent = room,
+		})
+		saveInitialState(segment)
+		table.insert(trackedHallwaySegments, segment)
+	end
+
+	GrayboxPrimitives.MakeSign(
+		room,
+		"CRUMBLING CHASM — KEEP SPRINTING!",
+		facePlusZ(ORIGIN + Vector3.new(0, 14.2, -168)),
+		Vector3.new(14, 2.0, 0.3),
+		Color3.fromRGB(68, 22, 18),
+		Color3.fromRGB(255, 224, 96)
+	)
+	GrayboxPrimitives.MakeSign(
+		room,
+		"GARAGE STRAIGHT AHEAD!",
+		facePlusZ(ORIGIN + Vector3.new(0, 13.8, -275.6)),
+		Vector3.new(13, 2.4, 0.3),
+		Color3.fromRGB(22, 112, 54),
+		Color3.fromRGB(245, 255, 245)
+	)
+
+	for _, lightZ in { -168, -198, -230, -262 } do
+		addCeilingLight(
+			room,
+			ORIGIN + Vector3.new(0, 17.6, lightZ),
+			Vector3.new(8, 0.3, 1.6),
+			Color3.fromRGB(255, 212, 160),
+			1.4,
+			42
+		)
+	end
+end
+
 local function buildGetawayCar(parent: Instance): Model
 	local car = Instance.new("Model")
 	car.Name = "GetawayCar"
 	car.Parent = parent
 
 	-- Centered on exit lane facing -Z (straight toward garage door and driveway)
-	local basePos = ORIGIN + Vector3.new(0, 0, -172)
+	local basePos = ORIGIN + Vector3.new(0, 0, -293)
 	local goldPaint = Color3.fromRGB(238, 192, 42)
 	local crimsonTrim = Color3.fromRGB(182, 26, 36)
 	local glassColor = Color3.fromRGB(38, 52, 68)
@@ -894,11 +1543,11 @@ local function buildGetawayCar(parent: Instance): Model
 end
 
 local function buildGarage(parent: Instance)
-	-- Interior X: [-16, 16] (32 wide), Y: [0, 16], Z: [-186, -156] (30 long)
+	-- Interior X: [-16, 16] (32 wide), Y: [0, 16], Z: [-307, -277] (30 long)
 	local room = GrayboxPrimitives.MakeRoom(
 		parent,
 		"Garage",
-		ORIGIN + Vector3.new(0, 8, -171),
+		ORIGIN + Vector3.new(0, 8, -292),
 		Vector3.new(32, 16, 30),
 		Color3.fromRGB(98, 102, 108),
 		Color3.fromRGB(76, 80, 86),
@@ -911,7 +1560,7 @@ local function buildGarage(parent: Instance)
 	-- Checkered floor accent grid covering the central bay (6x6 tiles)
 	local tileSize = 4
 	local startX = -10
-	local startZ = -182
+	local startZ = -303
 	for row = 0, 5 do
 		for col = 0, 5 do
 			local isLight = (row + col) % 2 == 0
@@ -934,7 +1583,7 @@ local function buildGarage(parent: Instance)
 	-- Side garage props (kept clear of the center getaway lane)
 	GrayboxPrimitives.MakePart({
 		name = "ToolCabinet",
-		position = ORIGIN + Vector3.new(-14.2, 2.8, -166),
+		position = ORIGIN + Vector3.new(-14.2, 2.8, -287),
 		size = Vector3.new(2.8, 5.6, 8.0),
 		color = Color3.fromRGB(186, 46, 42),
 		material = Enum.Material.Metal,
@@ -942,7 +1591,7 @@ local function buildGarage(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "Workbench",
-		position = ORIGIN + Vector3.new(-14.0, 2.0, -178),
+		position = ORIGIN + Vector3.new(-14.0, 2.0, -299),
 		size = Vector3.new(3.2, 4.0, 9.0),
 		color = Color3.fromRGB(108, 84, 58),
 		material = Enum.Material.WoodPlanks,
@@ -950,7 +1599,7 @@ local function buildGarage(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "TireStack",
-		position = ORIGIN + Vector3.new(13.8, 2.4, -168),
+		position = ORIGIN + Vector3.new(13.8, 2.4, -289),
 		size = Vector3.new(3.2, 4.8, 3.2),
 		color = Color3.fromRGB(34, 36, 40),
 		material = Enum.Material.Rubber,
@@ -958,7 +1607,7 @@ local function buildGarage(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "StorageRack",
-		position = ORIGIN + Vector3.new(14.2, 4.0, -178),
+		position = ORIGIN + Vector3.new(14.2, 4.0, -299),
 		size = Vector3.new(2.8, 8.0, 7.6),
 		color = Color3.fromRGB(72, 78, 88),
 		material = Enum.Material.Metal,
@@ -969,7 +1618,7 @@ local function buildGarage(parent: Instance)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"GARAGE",
-		facePlusZ(ORIGIN + Vector3.new(0, 14.0, -185.7)),
+		facePlusZ(ORIGIN + Vector3.new(0, 14.0, -306.7)),
 		Vector3.new(12, 2.4, 0.3),
 		Color3.fromRGB(24, 30, 38),
 		Color3.fromRGB(255, 224, 92)
@@ -980,7 +1629,7 @@ local function buildGarage(parent: Instance)
 	-- Garage exit trigger encompassing the car and surrounding bay
 	local exitTrigger = GrayboxPrimitives.MakePart({
 		name = "MansionGarageExit",
-		position = ORIGIN + Vector3.new(0, 5, -172),
+		position = ORIGIN + Vector3.new(0, 5, -293),
 		size = Vector3.new(24, 10, 22),
 		color = Color3.fromRGB(70, 255, 130),
 		transparency = 1,
@@ -996,7 +1645,7 @@ local function buildGarage(parent: Instance)
 	local garageDoor = GrayboxPrimitives.MakeDoor(
 		room,
 		"MansionGarageDoor",
-		CFrame.new(ORIGIN + Vector3.new(0, 6, -186.5)),
+		CFrame.new(ORIGIN + Vector3.new(0, 6, -307.5)),
 		Vector3.new(18, 12, 0.8),
 		ChapterConfig.Gates.MansionGarageDoor,
 		Color3.fromRGB(168, 174, 182),
@@ -1008,18 +1657,18 @@ local function buildGarage(parent: Instance)
 	addDoorSurfaceLabel(garageDoor, "GARAGE EXIT", Color3.fromRGB(242, 188, 52), true)
 	table.insert(trackedGates, garageDoor)
 
-	addCeilingLight(room, ORIGIN + Vector3.new(-8, 15.6, -171), Vector3.new(6, 0.3, 1.5))
-	addCeilingLight(room, ORIGIN + Vector3.new(8, 15.6, -171), Vector3.new(6, 0.3, 1.5))
+	addCeilingLight(room, ORIGIN + Vector3.new(-8, 15.6, -292), Vector3.new(6, 0.3, 1.5))
+	addCeilingLight(room, ORIGIN + Vector3.new(8, 15.6, -292), Vector3.new(6, 0.3, 1.5))
 end
 
 local function buildDriveway(parent: Instance)
-	-- Exterior escape runway running 96 studs past the garage door (Z: -187 to -283)
+	-- Exterior escape runway running 96 studs past the garage door (Z: -308 to -404)
 	local driveway = Instance.new("Model")
 	driveway.Name = "Driveway"
 	driveway.Parent = parent
 
 	local length = 96
-	local centerZ = -187 - length / 2
+	local centerZ = -308 - length / 2
 
 	-- Asphalt road surface flush at Y = 0
 	GrayboxPrimitives.MakePart({
@@ -1066,7 +1715,7 @@ local function buildDriveway(parent: Instance)
 	end
 
 	-- Dashed yellow center lane stripes
-	for zPos = -194, -276, -12 do
+	for zPos = -315, -397, -12 do
 		GrayboxPrimitives.MakePart({
 			name = "CenterStripe",
 			position = ORIGIN + Vector3.new(0, 0.03, zPos),
@@ -1080,7 +1729,7 @@ local function buildDriveway(parent: Instance)
 	end
 
 	-- Streetlights along both edges of the escape runway
-	for i, zPos in { -200, -224, -248, -272 } do
+	for i, zPos in { -321, -345, -369, -393 } do
 		local xSide = if i % 2 == 1 then -13.5 else 13.5
 		local armDir = if xSide < 0 then 1 else -1
 		GrayboxPrimitives.MakePart({
@@ -1120,7 +1769,7 @@ local function buildDriveway(parent: Instance)
 	GrayboxPrimitives.MakeSign(
 		driveway,
 		"ESCAPE!",
-		facePlusZ(ORIGIN + Vector3.new(0, 12.5, -278)),
+		facePlusZ(ORIGIN + Vector3.new(0, 12.5, -399)),
 		Vector3.new(14, 3.0, 0.35),
 		Color3.fromRGB(22, 112, 54),
 		Color3.fromRGB(245, 255, 245)
@@ -1128,7 +1777,7 @@ local function buildDriveway(parent: Instance)
 	for _, xPost in { -11.5, 11.5 } do
 		GrayboxPrimitives.MakePart({
 			name = "RunwayGatePost",
-			position = ORIGIN + Vector3.new(xPost, 7.0, -278),
+			position = ORIGIN + Vector3.new(xPost, 7.0, -399),
 			size = Vector3.new(1.2, 14, 1.2),
 			color = Color3.fromRGB(54, 58, 66),
 			material = Enum.Material.Metal,
@@ -1154,8 +1803,11 @@ function MansionBuilder.Build(parent: Instance?): Folder
 	folder.Parent = targetParent
 	currentFolder = folder
 
+	buildGrandFoyer(folder)
+	buildPortraitGallery(folder)
 	buildBedroom(folder)
 	buildCollapsingHallway(folder)
+	buildCourtyardChasmWing(folder)
 	buildGarage(folder)
 	buildDriveway(folder)
 

@@ -26,8 +26,13 @@ local WARP_ALIASES: { [string]: { checkpointId: Types.CheckpointId, chapterId: T
 		opening = { checkpointId = "Opening", chapterId = "Chapter1" },
 		cell = { checkpointId = "Cell", chapterId = "Chapter1" },
 		prelaser = { checkpointId = "PreLaser", chapterId = "Chapter1" },
+		precatwalk = { checkpointId = "PreCatwalk", chapterId = "Chapter1" },
+		sewermid = { checkpointId = "SewerMid", chapterId = "Chapter1" },
 		prerat = { checkpointId = "PreRat", chapterId = "Chapter1" },
 		mansionstart = { checkpointId = "MansionStart", chapterId = "Mansion" },
+		mansiongallery = { checkpointId = "MansionGallery", chapterId = "Mansion" },
+		mansionbedroom = { checkpointId = "MansionBedroom", chapterId = "Mansion" },
+		mansioncourtyard = { checkpointId = "MansionCourtyard", chapterId = "Mansion" },
 	}
 
 local CHAPTER_ALIASES: { [string]: Types.ChapterId } = {
@@ -163,7 +168,7 @@ local function printHelp()
 	print(table.concat({
 		"[QA] Studio Debug Commands:",
 		"  /qa help",
-		"  /qa warp <Opening|Cell|PreLaser|PreRat|MansionStart>",
+		"  /qa warp <Opening|Cell|PreLaser|PreCatwalk|SewerMid|PreRat|MansionStart|MansionGallery|MansionBedroom|MansionCourtyard>",
 		"  /qa resetrat",
 		"  /qa wipe",
 		"  /qa simgrab",

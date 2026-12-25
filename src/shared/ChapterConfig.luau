@@ -4,11 +4,16 @@ local Chapter1CheckpointOrder: { string } = table.freeze({
 	"Opening",
 	"Cell",
 	"PreLaser",
+	"PreCatwalk",
+	"SewerMid",
 	"PreRat",
 })
 
 local MansionCheckpointOrder: { string } = table.freeze({
 	"MansionStart",
+	"MansionGallery",
+	"MansionBedroom",
+	"MansionCourtyard",
 })
 
 local ChapterConfig = {
@@ -46,7 +51,7 @@ local ChapterConfig = {
 	LaserWarningSeconds = 0.9,
 	LaserActiveSeconds = 1.6,
 
-	MansionCountdownSeconds = 35,
+	MansionCountdownSeconds = 60,
 	MansionDebrisTelegraphSeconds = 1.2,
 	MansionDebrisWaveIntervalSeconds = 1.6,
 
@@ -58,10 +63,15 @@ local ChapterConfig = {
 			Opening = 1,
 			Cell = 2,
 			PreLaser = 3,
-			PreRat = 4,
+			PreCatwalk = 4,
+			SewerMid = 5,
+			PreRat = 6,
 		}),
 		Mansion = table.freeze({
 			MansionStart = 1,
+			MansionGallery = 2,
+			MansionBedroom = 3,
+			MansionCourtyard = 4,
 		}),
 	}),
 

@@ -60,6 +60,15 @@ local BEAT_CONFIGS: { [string]: BeatConfig } = {
 		colorHex = "#FBBF24",
 		duration = 4.0,
 	},
+	SecurityCatwalk = {
+		id = "SecurityCatwalk",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.SecurityCatwalk,
+		icon = "hazard",
+		shape = "diamond",
+		colorHex = "#60A5FA",
+		duration = 4.5,
+	},
 	MaintenanceRoom = {
 		id = "MaintenanceRoom",
 		speaker = Strings.Characters.BigBao,
@@ -78,6 +87,15 @@ local BEAT_CONFIGS: { [string]: BeatConfig } = {
 		colorHex = "#4ADE80",
 		duration = 4.0,
 	},
+	SewerMidpoint = {
+		id = "SewerMidpoint",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.SewerMidpoint,
+		icon = "hazard",
+		shape = "triangle",
+		colorHex = "#FACC15",
+		duration = 4.5,
+	},
 	RatArenaEntry = {
 		id = "RatArenaEntry",
 		speaker = Strings.Characters.BigBao,
@@ -86,6 +104,42 @@ local BEAT_CONFIGS: { [string]: BeatConfig } = {
 		shape = "circle",
 		colorHex = "#F87171",
 		duration = 5.0,
+	},
+	EscapeShaft = {
+		id = "EscapeShaft",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.EscapeShaft,
+		icon = "star",
+		shape = "star",
+		colorHex = "#34D399",
+		duration = 4.0,
+	},
+	MansionFoyer = {
+		id = "MansionFoyer",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.MansionFoyer,
+		icon = "chat",
+		shape = "diamond",
+		colorHex = "#FACC15",
+		duration = 4.5,
+	},
+	MansionGallery = {
+		id = "MansionGallery",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.MansionGallery,
+		icon = "laser",
+		shape = "triangle",
+		colorHex = "#F87171",
+		duration = 4.5,
+	},
+	MansionCourtyard = {
+		id = "MansionCourtyard",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.MansionCourtyard,
+		icon = "alarm",
+		shape = "triangle",
+		colorHex = "#FB923C",
+		duration = 4.5,
 	},
 }
 
@@ -221,7 +275,7 @@ local function buildCuePayload(config: BeatConfig): Types.CuePayload
 	}
 end
 
-local function triggerBeat(beatId: string, actorUserId: number?): boolean
+local function triggerBeat(beatId: string, actorUserId: number?, expectedChapter: string?): boolean
 	local config = BEAT_CONFIGS[beatId]
 	if config == nil then
 		return false
@@ -229,13 +283,28 @@ local function triggerBeat(beatId: string, actorUserId: number?): boolean
 	if triggeredBeats[beatId] then
 		return false
 	end
-	if not isChapter1() or RunStateService.GetPhase() ~= "Active" then
+	local chapterToMatch = expectedChapter or CHAPTER_NAME
+	if
+		RunStateService.GetChapterId() ~= chapterToMatch
+		or RunStateService.GetPhase() ~= "Active"
+	then
 		return false
 	end
 
 	triggeredBeats[beatId] = true
 	RunStateService.SendNarrativeCue(buildCuePayload(config))
 	OnBeatTriggered:Fire(beatId, actorUserId)
+
+	if
+		beatId == "MaintenanceRoom"
+		and not RunStateService.GetPartyFlag(ChapterConfig.Flags.HasShovel)
+	then
+		local currentObj = RunStateService.GetObjective()
+		if currentObj == "CrossCatwalk" or currentObj == "CrossLaserRoom" then
+			RunStateService.SetObjective("FindShovel")
+		end
+	end
+
 	return true
 end
 
@@ -311,25 +380,30 @@ local function scheduleOpeningIntro()
 	end)
 end
 
-local function handleZoneTouched(beatId: string, hit: BasePart)
+local function handleZoneTouched(beatId: string, zoneChapter: string, hit: BasePart)
 	if triggeredBeats[beatId] then
 		return
 	end
-	if not isChapter1() or RunStateService.GetPhase() ~= "Active" then
+	if RunStateService.GetChapterId() ~= zoneChapter or RunStateService.GetPhase() ~= "Active" then
 		return
 	end
 	local player = getAlivePlayerFromHit(hit)
 	if player == nil or not isEligibleParticipant(player) then
 		return
 	end
-	triggerBeat(beatId, player.UserId)
+	triggerBeat(beatId, player.UserId, zoneChapter)
 end
 
 local function bindNarrativeZone(instance: Instance)
 	if zoneConnections[instance] ~= nil then
 		return
 	end
-	if not instance:IsA("BasePart") or not matchesChapter1(instance) then
+	if not instance:IsA("BasePart") then
+		return
+	end
+
+	local chapterAttr = instance:GetAttribute(Tags.Attributes.Chapter)
+	if type(chapterAttr) ~= "string" or chapterAttr == "" then
 		return
 	end
 
@@ -339,7 +413,7 @@ local function bindNarrativeZone(instance: Instance)
 	end
 
 	zoneConnections[instance] = instance.Touched:Connect(function(hit: BasePart)
-		handleZoneTouched(beatId, hit)
+		handleZoneTouched(beatId, chapterAttr, hit)
 	end)
 end
 

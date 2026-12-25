@@ -55,11 +55,16 @@ local DEFAULT_CHAPTER1_ORDER: { string } = {
 	"Opening",
 	"Cell",
 	"PreLaser",
+	"PreCatwalk",
+	"SewerMid",
 	"PreRat",
 }
 
 local DEFAULT_MANSION_ORDER: { string } = {
 	"MansionStart",
+	"MansionGallery",
+	"MansionBedroom",
+	"MansionCourtyard",
 }
 
 local DEFAULT_CHECKPOINT_RANKS: { [string]: { [string]: number } } = {
@@ -67,10 +72,15 @@ local DEFAULT_CHECKPOINT_RANKS: { [string]: { [string]: number } } = {
 		Opening = 1,
 		Cell = 2,
 		PreLaser = 3,
-		PreRat = 4,
+		PreCatwalk = 4,
+		SewerMid = 5,
+		PreRat = 6,
 	},
 	Mansion = {
 		MansionStart = 1,
+		MansionGallery = 2,
+		MansionBedroom = 3,
+		MansionCourtyard = 4,
 	},
 }
 

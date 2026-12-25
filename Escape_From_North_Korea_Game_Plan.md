@@ -78,4 +78,27 @@ After the first chapter plays well, test chapter clear times and optional hidden
 
 Place the cell, corridor, laser room, maintenance room, and sewer in a continuous walkable route. Wire the shard, shovel, and three checks: a caught player respawns correctly, two players picking up the same tool cannot stall the run, and touching the sewer exit ends the chapter. The first build is useful as soon as someone else can play it from start to finish.
 
+## Expanded Obby & Full-Campaign Roadmap
+
+To stretch playtime from a 3–5 minute prototype into a full **15–25 minute story chase obby**, expand in two tracks:
+
+### Track 1: Expanded Prison & Mansion (Implemented)
+- **Reusable Obby & Moving-Hazard System (`ObbyMechanicsService`):** Supports rideable oscillating platforms (`MovingPlatform`), spinning/sliding low beam sweepers (`SweepingHazard`), and chasm pits (`HazardVolume` with `Kind = "Pit"`).
+- **Chapter 1 Expanded (~680 studs, 6 checkpoints):**
+  - Laser Room upgraded to **6 staggered lasers** with a mid-room breather alcove.
+  - **Security Catwalk & Sweeper Vault** (`PreCatwalk`): chasm jump sequence with opposing sliding platforms, a spinning sweeper island, and zig-zag pads crossed by a sliding beam.
+  - **3-Section Sewer Gauntlet** (`SewerMid`): 5 static zig-zag rafts → midpoint checkpoint → 3 staggered sinking rafts → spinning sewer turbine island → 2 sliding barges & final sprint rafts.
+  - **Escape Shaft Climb:** Ascending stepped platforms + vertical moving lift up to the elevated surface exit.
+- **Mansion Heist Expanded (~600 studs, 4 checkpoints, 60s escape countdown):**
+  - **Grand Foyer & Chandelier Chasm** (`MansionStart`): spawn in the palace foyer and cross chandelier balconies, sliding golden platforms, and a spinning sweeper island over a laser pit.
+  - **Royal Portrait Laser Gallery** (`MansionGallery`): 6 Mansion security lasers + sliding mid-gallery sweeper leading to the Royal Bedroom.
+  - **Royal Bedroom** (`MansionBedroom`) → **Collapsing Hallway** (with fallen-column sprint hurdles + 8 debris drops) → **Crumbling Chasm Courtyard Wing** (`MansionCourtyard`: sliding marble bridge slabs, 2 sliding courtyard sweepers, and 5 additional collapse zones) → **Garage & Getaway Car**.
+
+### Track 2: Upcoming Chapters & Replay Content (Next Milestones)
+1. **Chapter 2 — Town Square Parade (4–5 min):** Emerge from the sewer manhole into Big Kim Plaza. Complete a loudspeaker "Walk / Freeze / Clap / Bow" ceremony to fill a Loyalty Meter, sneak through the *Ministry of Approved Haircuts* alley obby, and hop across moving parade floats to claim the Golden Mansion Invitation.
+2. **Seamless Campaign Flow & Chapter Select:** Auto-transition Chapter 1 → Town → Mansion → Military Yard → Border, with a Chapter Select drawer for replaying individual stages.
+3. **Chapter 4 — Military Yard (4–5 min):** Getaway car crashes into the base; infiltrate the hangar obby, defend the extraction beacon for 60–90s using a knockback pulse turret while resetting tripped power switches, and unlock the getaway tank.
+4. **Chapter 5 — Border Finale (4–5 min):** Arcade tank dash dodging telegraphed helicopter attacks across 3 escalating waves, followed by a final collapsing-bridge sprint to grab Big Bao's rope ladder.
+5. **Replayability & Side Content:** 3 hidden Golden Big Kim Plushies per chapter, S/A/B/C run ranks, speedrun splits, and unlockable getaway car skins / plushie cosmetics.
+
 Source outline: [Roblox escape North K.pdf](https://chatgpt.com/library?file_id=libfile_6787e519f4288191810ee89c6ec7ce7a&account_id=personal)
