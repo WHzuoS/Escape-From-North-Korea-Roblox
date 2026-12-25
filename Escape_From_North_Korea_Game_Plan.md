@@ -94,6 +94,9 @@ To stretch playtime from a 3–5 minute prototype into a full **15–25 minute s
   - **Royal Portrait Laser Gallery** (`MansionGallery`): 6 Mansion security lasers + sliding mid-gallery sweeper leading to the Royal Bedroom.
   - **Royal Bedroom** (`MansionBedroom`) → **Collapsing Hallway** (with fallen-column sprint hurdles + 8 debris drops) → **Crumbling Chasm Courtyard Wing** (`MansionCourtyard`: sliding marble bridge slabs, 2 sliding courtyard sweepers, and 5 additional collapse zones) → **Garage & Getaway Car**.
 
+### Track 1B: Chapter 1 Full Prison Map Expansion (Planned)
+- See [docs/plans/chapter1-prison-map-expansion.md](docs/plans/chapter1-prison-map-expansion.md) for the complete spatial audit, floorplans, and implementation plan expanding Chapter 1 into the **2-story 24-cell prison**, **multi-guard stealth**, **Floor 2 Control Room laser override**, **Roll-Up Garage North Korean Soldier trap**, **cooperative 60-stud Dirt Dig Shaft**, **3-zone underground sewer**, **widened Rat Boss Arena**, and **3 hidden Golden Big Kim Plushies**.
+
 ### Track 2: Upcoming Chapters & Replay Content (Next Milestones)
 1. **Chapter 2 — Town Square Parade (4–5 min):** Emerge from the sewer manhole into Big Kim Plaza. Complete a loudspeaker "Walk / Freeze / Clap / Bow" ceremony to fill a Loyalty Meter, sneak through the *Ministry of Approved Haircuts* alley obby, and hop across moving parade floats to claim the Golden Mansion Invitation.
 2. **Seamless Campaign Flow & Chapter Select:** Auto-transition Chapter 1 → Town → Mansion → Military Yard → Border, with a Chapter Select drawer for replaying individual stages.
