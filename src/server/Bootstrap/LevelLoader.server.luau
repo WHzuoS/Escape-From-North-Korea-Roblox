@@ -12,6 +12,7 @@ local Tags = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Tags
 
 local grayboxBuilders = ServerStorage:WaitForChild("GrayboxBuilders")
 local Chapter1Builder = require(grayboxBuilders:WaitForChild("Chapter1Builder"))
+local MansionBuilder = require(grayboxBuilders:WaitForChild("MansionBuilder"))
 
 local function findChapterSpawn(chapterId: string): SpawnLocation?
 	for _, inst in CollectionService:GetTagged(Tags.Names.SpawnPoint) do
@@ -34,14 +35,24 @@ local function movePlayerToSpawn(player: Player, spawnLocation: SpawnLocation)
 	character:PivotTo(targetCFrame)
 end
 
--- Build Chapter 1 graybox (Issue #21 will extend this loader for MansionBuilder)
+-- Build Chapter 1 and Mansion standalone prototype grayboxes
 Chapter1Builder.Build()
+MansionBuilder.Build()
 
-Workspace:SetAttribute("ActiveChapter", ChapterConfig.DefaultChapter)
+Workspace:SetAttribute("DefaultChapter", ChapterConfig.DefaultChapter)
+Workspace:SetAttribute("AvailableChapters", "Chapter1,Mansion")
+if Workspace:GetAttribute("ActiveChapter") == nil then
+	Workspace:SetAttribute("ActiveChapter", ChapterConfig.DefaultChapter)
+end
 Workspace:SetAttribute("LevelsLoaded", true)
 
 -- Reposition any player whose character already spawned before the level finished loading
-local defaultSpawn = findChapterSpawn(ChapterConfig.DefaultChapter)
+local activeChapter = Workspace:GetAttribute("ActiveChapter")
+local spawnChapter = if type(activeChapter) == "string"
+	then activeChapter
+	else ChapterConfig.DefaultChapter
+local defaultSpawn = findChapterSpawn(spawnChapter)
+	or findChapterSpawn(ChapterConfig.DefaultChapter)
 if defaultSpawn ~= nil then
 	for _, player in Players:GetPlayers() do
 		if player.Character ~= nil then
