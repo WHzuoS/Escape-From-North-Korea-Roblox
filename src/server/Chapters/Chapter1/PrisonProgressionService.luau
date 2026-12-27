@@ -12,6 +12,7 @@ local Tags = require(Shared:WaitForChild("Tags"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
+local PrisonCellDoorService = require(Services:WaitForChild("PrisonCellDoorService"))
 local RunStateService = require(Services:WaitForChild("RunStateService"))
 
 type SavedPartState = {
@@ -634,6 +635,9 @@ local function bindGate(instance: Instance)
 	if gateEntries[instance] ~= nil then
 		return
 	end
+	if CollectionService:HasTag(instance, Tags.Names.PrisonCellDoor) then
+		return
+	end
 	if not matchesChapter1(instance) then
 		return
 	end
@@ -742,9 +746,13 @@ function PrisonProgressionService.Start()
 	)
 	table.insert(
 		connections,
-		RunStateService.OnGateOpened:Connect(function(gateId: string, _actorUserId: number?)
+		RunStateService.OnGateOpened:Connect(function(gateId: string, actorUserId: number?)
 			if GATE_CONFIGS[gateId] ~= nil then
 				applyGateOpenedById(gateId, false)
+			end
+			if gateId == ChapterConfig.Gates.CellDoor then
+				PrisonCellDoorService.UnlockDoor(gateId, actorUserId)
+				PrisonCellDoorService.OpenDoor(gateId, actorUserId)
 			end
 		end)
 	)

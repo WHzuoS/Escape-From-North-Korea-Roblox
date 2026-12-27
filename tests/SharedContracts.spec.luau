@@ -65,6 +65,7 @@ return {
 			"MansionGetawayCar",
 			"MovingPlatform",
 			"SweepingHazard",
+			"PrisonCellDoor",
 		}
 		assertUniqueNonEmptyStrings(Tags.Names, expectedTags, "Tags.Names")
 

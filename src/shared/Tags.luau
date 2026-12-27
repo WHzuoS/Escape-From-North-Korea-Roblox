@@ -23,6 +23,7 @@ local Tags = {
 		MansionGetawayCar = "MansionGetawayCar",
 		MovingPlatform = "MovingPlatform",
 		SweepingHazard = "SweepingHazard",
+		PrisonCellDoor = "PrisonCellDoor",
 	}),
 
 	Attributes = table.freeze({

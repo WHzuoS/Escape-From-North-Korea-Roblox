@@ -7,7 +7,9 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ChapterConfig = require(Shared:WaitForChild("ChapterConfig"))
 local Tags = require(Shared:WaitForChild("Tags"))
+local Strings = require(Shared:WaitForChild("Strings"))
 local GrayboxPrimitives = require(script.Parent:WaitForChild("GrayboxPrimitives"))
+local PrisonCellDoorBuilder = require(script.Parent:WaitForChild("PrisonCellDoorBuilder"))
 
 local CHAPTER_NAME = ChapterConfig.Chapters.Chapter1
 local DIM_LIGHT_COLOR = Color3.fromRGB(45, 50, 55)
@@ -247,7 +249,7 @@ local function buildPrisonCell(parent: Instance)
 		Color3.fromRGB(74, 78, 82),
 		{
 			plusZ = { fullOpen = true },
-			minusZ = { width = 10, height = 11, offset = 0 },
+			minusZ = { width = 5.0, height = 9.0, offset = 0 },
 		}
 	)
 
@@ -322,29 +324,104 @@ local function buildPrisonCell(parent: Instance)
 		Color3.fromRGB(175, 235, 255)
 	)
 
-	-- Locked cell door (PartyGate)
-	local cellDoor = GrayboxPrimitives.MakeDoor(
-		room,
-		"CellDoor",
-		CFrame.new(0, 5.5, -16.5),
-		Vector3.new(10, 11, 0.8),
-		ChapterConfig.Gates.CellDoor,
-		Color3.fromRGB(84, 92, 102),
-		CHAPTER_NAME
-	)
-	addDoorSurfaceLabel(cellDoor, "CELL DOOR", Color3.fromRGB(235, 180, 50), true)
-	table.insert(trackedGates, cellDoor)
+	-- Locked sliding steel prison cell door (Cell 01, requires Metal Shard)
+	-- Managed & reset independently by PrisonCellDoorService (not legacy trackedGates).
+	PrisonCellDoorBuilder.Build({
+		parent = room,
+		name = "PrisonCellDoor_01",
+		cframe = CFrame.new(0, 0, -16.5),
+		doorId = ChapterConfig.Gates.CellDoor,
+		cellNumber = "01",
+		locked = true,
+		slideDirection = 1,
+		slideDistance = 5.10,
+		openDuration = 1.35,
+		closeDuration = 1.25,
+		debounceSeconds = 0.45,
+		requiredFlag = ChapterConfig.Flags.HasShard,
+		gateId = ChapterConfig.Gates.CellDoor,
+		nextObjectiveId = "GetPastGuard",
+		lockedHint = Strings.Hints.NeedSharpTool,
+		chapter = CHAPTER_NAME,
+	})
 
 	GrayboxPrimitives.MakeSign(
 		room,
-		"CELL DOOR — NEED SHARP TOOL",
-		facePlusZ(Vector3.new(0, 12.2, -15.8)),
-		Vector3.new(12, 1.8, 0.3),
+		"CELL 01 — NEED SHARP TOOL",
+		facePlusZ(Vector3.new(0, 11.4, -15.8)),
+		Vector3.new(10, 1.4, 0.3),
 		Color3.fromRGB(38, 30, 26),
 		Color3.fromRGB(255, 205, 85)
 	)
 
 	addCeilingLight(room, Vector3.new(0, 13.7, -6))
+	addCeilingLight(room, Vector3.new(0, 13.7, -12.5), Vector3.new(4.5, 0.25, 1.0), 22)
+end
+
+local function buildFlankingDetentionCell(
+	parent: Instance,
+	cellNumber: string,
+	center: Vector3,
+	openSide: "minusX" | "plusX",
+	doorCFrame: CFrame,
+	doorId: string,
+	slideDirection: number,
+	locked: boolean,
+	lockedHint: string
+)
+	local cell = GrayboxPrimitives.MakeRoom(
+		parent,
+		`DetentionCell_{cellNumber}`,
+		center,
+		Vector3.new(10, 12, 12),
+		Color3.fromRGB(88, 90, 92),
+		Color3.fromRGB(68, 70, 72),
+		{
+			minusX = if openSide == "minusX" then { fullOpen = true } else nil,
+			plusX = if openSide == "plusX" then { fullOpen = true } else nil,
+		}
+	)
+
+	local backX = if openSide == "plusX" then center.X - 3.2 else center.X + 3.2
+	GrayboxPrimitives.MakePart({
+		name = `BunkFrame_{cellNumber}`,
+		position = Vector3.new(backX, 0.9, center.Z),
+		size = Vector3.new(2.8, 1.8, 6.2),
+		color = Color3.fromRGB(58, 62, 64),
+		material = Enum.Material.Metal,
+		parent = cell,
+	})
+	GrayboxPrimitives.MakePart({
+		name = `BunkPad_{cellNumber}`,
+		position = Vector3.new(backX, 1.95, center.Z),
+		size = Vector3.new(2.6, 0.3, 5.8),
+		color = Color3.fromRGB(96, 94, 84),
+		material = Enum.Material.Fabric,
+		parent = cell,
+	})
+	addCeilingLight(
+		cell,
+		Vector3.new(center.X, center.Y + 5.75, center.Z),
+		Vector3.new(3, 0.25, 0.9),
+		20
+	)
+
+	PrisonCellDoorBuilder.Build({
+		parent = cell,
+		name = `PrisonCellDoor_{cellNumber}`,
+		cframe = doorCFrame,
+		doorId = doorId,
+		cellNumber = cellNumber,
+		locked = locked,
+		slideDirection = slideDirection,
+		slideDistance = 5.10,
+		openDuration = 1.35,
+		closeDuration = 1.25,
+		debounceSeconds = 0.45,
+		requiredFlag = "",
+		lockedHint = lockedHint,
+		chapter = CHAPTER_NAME,
+	})
 end
 
 local function buildGuardCorridor(parent: Instance)
@@ -358,7 +435,33 @@ local function buildGuardCorridor(parent: Instance)
 		{
 			plusZ = { fullOpen = true },
 			minusZ = { width = 10, height = 11, offset = 0 },
+			minusX = { width = 5.0, height = 9.0, offset = 27.5 },
+			plusX = { width = 5.0, height = 9.0, offset = 27.5 },
 		}
+	)
+
+	-- Two independent flanking cells (Cell 02 unlocked, Cell 03 locked) along the corridor
+	buildFlankingDetentionCell(
+		room,
+		"02",
+		Vector3.new(-14, 6, -23.5),
+		"plusX",
+		CFrame.new(-8.5, 0, -23.5) * CFrame.Angles(0, -math.rad(90), 0),
+		"CellDoor_02",
+		-1,
+		false,
+		"Cell 02 is locked."
+	)
+	buildFlankingDetentionCell(
+		room,
+		"03",
+		Vector3.new(14, 6, -23.5),
+		"minusX",
+		CFrame.new(8.5, 0, -23.5) * CFrame.Angles(0, math.rad(90), 0),
+		"CellDoor_03",
+		1,
+		true,
+		"Cell 03 is sealed tight."
 	)
 
 	local bounds = GrayboxPrimitives.MakePart({
@@ -400,9 +503,9 @@ local function buildGuardCorridor(parent: Instance)
 		})
 	end
 
-	-- Alternating low cover crates (leave wide central sightline)
+	-- Alternating low cover crates (leave wide central sightline and clear Cell 02 slide path)
 	local cratePositions = {
-		Vector3.new(-5.5, 2, -32),
+		Vector3.new(-5.5, 2, -34.5),
 		Vector3.new(5.5, 2, -46),
 		Vector3.new(-5.5, 2, -60),
 		Vector3.new(5.5, 2, -72),
@@ -435,6 +538,7 @@ local function buildGuardCorridor(parent: Instance)
 		Color3.fromRGB(255, 120, 110)
 	)
 
+	addCeilingLight(room, Vector3.new(0, 13.7, -23.5))
 	addCeilingLight(room, Vector3.new(0, 13.7, -34))
 	addCeilingLight(room, Vector3.new(0, 13.7, -58))
 	addCeilingLight(room, Vector3.new(0, 13.7, -76))
