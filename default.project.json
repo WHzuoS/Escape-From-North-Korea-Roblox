@@ -8,6 +8,29 @@
 				"FilteringEnabled": true
 			}
 		},
+		"Lighting": {
+			"$className": "Lighting",
+			"$properties": {
+				"GlobalShadows": true,
+				"Brightness": 1.6,
+				"ClockTime": 14.5,
+				"ExposureCompensation": -0.2,
+				"EnvironmentDiffuseScale": 0.25,
+				"EnvironmentSpecularScale": 0.2,
+				"ShadowSoftness": 0.3,
+				"Ambient": [0.23, 0.24, 0.26],
+				"OutdoorAmbient": [0.28, 0.30, 0.34]
+			},
+			"Bloom": {
+				"$className": "BloomEffect",
+				"$properties": {
+					"Enabled": true,
+					"Intensity": 0.22,
+					"Size": 16,
+					"Threshold": 1.65
+				}
+			}
+		},
 		"ReplicatedStorage": {
 			"$className": "ReplicatedStorage",
 			"Shared": {

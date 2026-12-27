@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ChapterConfig = require(Shared:WaitForChild("ChapterConfig"))
+local GuardNavigation = require(Shared:WaitForChild("GuardNavigation"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Tags = require(Shared:WaitForChild("Tags"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -50,8 +51,10 @@ local STRIDE_ANGLE_RAD = math.rad(28)
 local CONE_THICKNESS = 0.06
 local CONE_EDGE_THICKNESS = 0.22
 local CONE_CHEVRON_THICKNESS = 0.34
-local CONE_PULSE_EXTRA_DEG = 6.0
-local CONE_PULSE_EXTRA_RANGE = 2.0
+local CONE_SLICE_COUNT = 14
+local CONE_WALL_INSET = 0.15
+local GUARD_OBSTACLE_RADIUS = 1.85
+local DETOUR_MARGIN = 2.25
 
 local STATE_COLORS = {
 	Patrol = Color3.fromRGB(255, 224, 130),
@@ -66,6 +69,12 @@ local runResetConn: RunStateService.Connection? = nil
 local playerRemovingConn: RBXScriptConnection? = nil
 
 local corridorBoundsPart: BasePart? = nil
+local corridorMinX = -8
+local corridorMaxX = 8
+local corridorMinZ = -85
+local corridorMaxZ = -17
+local corridorCenterX = 0
+local corridorObstacles: { GuardNavigation.ObstacleBox } = {}
 local floorY = 0
 local patrolWaypoints: { Vector3 } = {}
 
@@ -81,6 +90,12 @@ local coneMainParts: { BasePart } = {}
 local coneEdgeParts: { BasePart } = {}
 local coneChevronParts: { BasePart } = {}
 local conePulseParts: { BasePart } = {}
+local coneSliceParts: { WedgePart } = {}
+local coneEdgeLeftPart: BasePart? = nil
+local coneEdgeRightPart: BasePart? = nil
+local coneEdgeFrontParts: { BasePart } = {}
+local coneChevronLeftPart: BasePart? = nil
+local coneChevronRightPart: BasePart? = nil
 local partOffsets: { PartOffset } = {}
 
 local guardState: Types.GuardState = "Patrol"
@@ -184,6 +199,7 @@ end
 
 local function refreshLevelReferences(): boolean
 	corridorBoundsPart = nil
+	table.clear(corridorObstacles)
 	table.clear(patrolWaypoints)
 
 	for _, inst in CollectionService:GetTagged(Tags.Names.GuardCorridorBounds) do
@@ -202,6 +218,30 @@ local function refreshLevelReferences(): boolean
 	end
 
 	floorY = bounds.Position.Y - bounds.Size.Y * 0.5
+	corridorMinX = bounds.Position.X - bounds.Size.X * 0.5
+	corridorMaxX = bounds.Position.X + bounds.Size.X * 0.5
+	corridorMinZ = bounds.Position.Z - bounds.Size.Z * 0.5
+	corridorMaxZ = bounds.Position.Z + bounds.Size.Z * 0.5
+	corridorCenterX = bounds.Position.X
+
+	local corridorParent = bounds.Parent
+	if corridorParent ~= nil then
+		for _, child in corridorParent:GetChildren() do
+			if
+				child:IsA("BasePart")
+				and child.CanCollide
+				and string.sub(child.Name, 1, 11) == "CoverCrate_"
+			then
+				local half = child.Size * 0.5
+				table.insert(corridorObstacles, {
+					minX = child.Position.X - half.X,
+					maxX = child.Position.X + half.X,
+					minZ = child.Position.Z - half.Z,
+					maxZ = child.Position.Z + half.Z,
+				})
+			end
+		end
+	end
 
 	type NodeEntry = {
 		order: number,
@@ -309,6 +349,152 @@ local function applyServerVisualState(state: Types.GuardState)
 	end
 end
 
+local function buildExcludeList(): { Instance }
+	local excludes: { Instance } = {}
+	if guardModel ~= nil then
+		table.insert(excludes, guardModel)
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Character ~= nil then
+			table.insert(excludes, player.Character)
+		end
+	end
+	return excludes
+end
+
+local function updateVisionConeGeometry()
+	if #coneSliceParts == 0 then
+		return
+	end
+
+	local range = ChapterConfig.GuardVisionRange
+	local halfAngleRad = math.rad(ChapterConfig.GuardVisionHalfAngleDegrees)
+	local sliceStepRad = (2 * halfAngleRad) / CONE_SLICE_COUNT
+
+	local forward = flatUnit(guardForward, Vector3.new(0, 0, -1))
+	local right = flatUnit(forward:Cross(Vector3.yAxis), Vector3.new(1, 0, 0))
+	local tipPos = Vector3.new(guardPos.X, floorY + 0.08, guardPos.Z)
+	local edgeY = floorY + 0.12
+	local edgeOrigin = Vector3.new(guardPos.X, edgeY, guardPos.Z)
+	local rayOrigin = Vector3.new(guardPos.X, floorY + 1.8, guardPos.Z)
+
+	raycastParams.FilterDescendantsInstances = buildExcludeList()
+
+	local rayDirs: { Vector3 } = table.create(CONE_SLICE_COUNT + 1)
+	local rayDists: { number } = table.create(CONE_SLICE_COUNT + 1)
+
+	for k = 0, CONE_SLICE_COUNT do
+		local angle = -halfAngleRad + k * sliceStepRad
+		local dir = flatUnit(forward * math.cos(angle) + right * math.sin(angle), forward)
+		local dist = GuardNavigation.RayDistanceToInteriorBounds(
+			rayOrigin.X,
+			rayOrigin.Z,
+			dir.X,
+			dir.Z,
+			range,
+			corridorMinX,
+			corridorMaxX,
+			corridorMinZ,
+			corridorMaxZ
+		)
+
+		for _, box in corridorObstacles do
+			local dBox = GuardNavigation.RayDistanceToAABB(
+				rayOrigin.X,
+				rayOrigin.Z,
+				dir.X,
+				dir.Z,
+				dist,
+				box.minX,
+				box.maxX,
+				box.minZ,
+				box.maxZ
+			)
+			if dBox < dist then
+				dist = dBox
+			end
+		end
+
+		if dist > 0.05 then
+			local hit = Workspace:Raycast(rayOrigin, dir * dist, raycastParams)
+			if hit ~= nil and hit.Distance < dist then
+				dist = hit.Distance
+			end
+		end
+
+		local trimmed = math.max(0.15, dist - CONE_WALL_INSET)
+		rayDirs[k + 1] = dir
+		rayDists[k + 1] = trimmed
+	end
+
+	for i = 1, CONE_SLICE_COUNT do
+		local slice = coneSliceParts[i]
+		local u = rayDirs[i]
+		local v = flatUnit(u:Cross(Vector3.yAxis), right)
+		local d = math.max(0.15, math.min(rayDists[i], rayDists[i + 1] * math.cos(sliceStepRad)))
+		local w = math.max(0.05, d * math.tan(sliceStepRad))
+		local center = tipPos + u * (d * 0.5) + v * (w * 0.5)
+		slice.Size = Vector3.new(CONE_THICKNESS, w, d)
+		slice.CFrame = CFrame.fromMatrix(center, Vector3.yAxis, v, u)
+	end
+
+	local leftTip = edgeOrigin + rayDirs[1] * rayDists[1]
+	local rightTip = edgeOrigin + rayDirs[CONE_SLICE_COUNT + 1] * rayDists[CONE_SLICE_COUNT + 1]
+
+	if coneEdgeLeftPart ~= nil then
+		local cf, len = makeFlatBarOffset(edgeOrigin, leftTip)
+		coneEdgeLeftPart.Size = Vector3.new(CONE_EDGE_THICKNESS, 0.07, math.max(0.05, len))
+		coneEdgeLeftPart.CFrame = cf
+	end
+	if coneEdgeRightPart ~= nil then
+		local cf, len = makeFlatBarOffset(edgeOrigin, rightTip)
+		coneEdgeRightPart.Size = Vector3.new(CONE_EDGE_THICKNESS, 0.07, math.max(0.05, len))
+		coneEdgeRightPart.CFrame = cf
+	end
+
+	for i = 1, CONE_SLICE_COUNT do
+		local frontEdge = coneEdgeFrontParts[i]
+		if frontEdge ~= nil then
+			local p0 = edgeOrigin + rayDirs[i] * rayDists[i]
+			local p1 = edgeOrigin + rayDirs[i + 1] * rayDists[i + 1]
+			local cf, len = makeFlatBarOffset(p0, p1)
+			frontEdge.Size = Vector3.new(CONE_EDGE_THICKNESS, 0.07, math.max(0.05, len))
+			frontEdge.CFrame = cf
+		end
+	end
+
+	if coneChevronLeftPart ~= nil and coneChevronRightPart ~= nil then
+		local midIdx = math.floor(CONE_SLICE_COUNT * 0.5) + 1
+		local dCenter = rayDists[midIdx]
+		if dCenter < 4.5 then
+			local hiddenCF = CFrame.new(edgeOrigin)
+			coneChevronLeftPart.Size = Vector3.new(0.05, 0.05, 0.05)
+			coneChevronLeftPart.CFrame = hiddenCF
+			coneChevronRightPart.Size = Vector3.new(0.05, 0.05, 0.05)
+			coneChevronRightPart.CFrame = hiddenCF
+		else
+			local chevY = floorY + 0.14
+			local apexDist = math.min(range * 0.56, dCenter - 1.2)
+			local baseDist = math.max(1.2, apexDist - math.min(range * 0.2, dCenter * 0.28))
+			local wingHalf = math.min(3.6, dCenter * 0.25)
+			local chevApex = Vector3.new(guardPos.X, chevY, guardPos.Z) + forward * apexDist
+			local chevBase = Vector3.new(guardPos.X, chevY, guardPos.Z) + forward * baseDist
+			local chevLeft = chevBase - right * wingHalf
+			local chevRight = chevBase + right * wingHalf
+
+			local lCF, lLen = makeFlatBarOffset(chevLeft, chevApex)
+			coneChevronLeftPart.Size =
+				Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, math.max(0.05, lLen))
+			coneChevronLeftPart.CFrame = lCF
+
+			local rCF, rLen = makeFlatBarOffset(chevRight, chevApex)
+			coneChevronRightPart.Size =
+				Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, math.max(0.05, rLen))
+			coneChevronRightPart.CFrame = rCF
+		end
+	end
+end
+
 local function updateGuardTransforms()
 	local root = guardRoot
 	if root == nil then
@@ -341,6 +527,8 @@ local function updateGuardTransforms()
 		end
 		entry.part.CFrame = cf
 	end
+
+	updateVisionConeGeometry()
 end
 
 local function buildAlertBillboard(head: BasePart): BillboardGui
@@ -445,107 +633,22 @@ local function buildVisionCone(model: Model)
 	coneModel.Name = "VisionCone"
 	coneModel.Parent = model
 
-	local coneLocalY = -ROOT_HEIGHT + 0.08
-	local range = ChapterConfig.GuardVisionRange
-	local halfAngleRad = math.rad(ChapterConfig.GuardVisionHalfAngleDegrees)
-	local halfWidth = range * math.tan(halfAngleRad)
+	for i = 1, CONE_SLICE_COUNT do
+		local slice = makeGuardWedge(
+			`ConeSlice_{i}`,
+			Vector3.new(CONE_THICKNESS, 1, 1),
+			STATE_COLORS.Patrol,
+			Enum.Material.Neon,
+			coneModel,
+			0.78
+		)
+		table.insert(coneSliceParts, slice)
+		table.insert(coneMainParts, slice)
+	end
 
-	-- Exact right-triangle wedge halves with tip at guard (0, coneLocalY, 0) and base at z = -range.
-	local leftCone = makeGuardWedge(
-		"ConeLeft",
-		Vector3.new(CONE_THICKNESS, halfWidth, range),
-		STATE_COLORS.Patrol,
-		Enum.Material.Neon,
-		coneModel,
-		0.78
-	)
-	registerOffset(
-		leftCone,
-		CFrame.fromMatrix(
-			Vector3.new(-halfWidth * 0.5, coneLocalY, -range * 0.5),
-			Vector3.new(0, -1, 0),
-			Vector3.new(-1, 0, 0),
-			Vector3.new(0, 0, -1)
-		),
-		nil
-	)
-	table.insert(coneMainParts, leftCone)
-
-	local rightCone = makeGuardWedge(
-		"ConeRight",
-		Vector3.new(CONE_THICKNESS, halfWidth, range),
-		STATE_COLORS.Patrol,
-		Enum.Material.Neon,
-		coneModel,
-		0.78
-	)
-	registerOffset(
-		rightCone,
-		CFrame.fromMatrix(
-			Vector3.new(halfWidth * 0.5, coneLocalY, -range * 0.5),
-			Vector3.new(0, 1, 0),
-			Vector3.new(1, 0, 0),
-			Vector3.new(0, 0, -1)
-		),
-		nil
-	)
-	table.insert(coneMainParts, rightCone)
-
-	-- Wider halo wedges kept invisible on Patrol/Return and flared sharply by the client on Alert/Chase.
-	local pulseRange = range + CONE_PULSE_EXTRA_RANGE
-	local pulseHalfWidth = pulseRange
-		* math.tan(math.rad(ChapterConfig.GuardVisionHalfAngleDegrees + CONE_PULSE_EXTRA_DEG))
-
-	local leftPulse = makeGuardWedge(
-		"ConePulseLeft",
-		Vector3.new(CONE_THICKNESS, pulseHalfWidth, pulseRange),
-		STATE_COLORS.Alert,
-		Enum.Material.Neon,
-		coneModel,
-		1
-	)
-	registerOffset(
-		leftPulse,
-		CFrame.fromMatrix(
-			Vector3.new(-pulseHalfWidth * 0.5, coneLocalY - 0.02, -pulseRange * 0.5),
-			Vector3.new(0, -1, 0),
-			Vector3.new(-1, 0, 0),
-			Vector3.new(0, 0, -1)
-		),
-		nil
-	)
-	table.insert(conePulseParts, leftPulse)
-
-	local rightPulse = makeGuardWedge(
-		"ConePulseRight",
-		Vector3.new(CONE_THICKNESS, pulseHalfWidth, pulseRange),
-		STATE_COLORS.Alert,
-		Enum.Material.Neon,
-		coneModel,
-		1
-	)
-	registerOffset(
-		rightPulse,
-		CFrame.fromMatrix(
-			Vector3.new(pulseHalfWidth * 0.5, coneLocalY - 0.02, -pulseRange * 0.5),
-			Vector3.new(0, 1, 0),
-			Vector3.new(1, 0, 0),
-			Vector3.new(0, 0, -1)
-		),
-		nil
-	)
-	table.insert(conePulseParts, rightPulse)
-
-	-- Crisp floor outline bars so the cone boundary reads even on low graphics / muted color.
-	local edgeY = coneLocalY + 0.04
-	local origin = Vector3.new(0, edgeY, 0)
-	local leftTip = Vector3.new(-halfWidth, edgeY, -range)
-	local rightTip = Vector3.new(halfWidth, edgeY, -range)
-
-	local leftEdgeCF, leftEdgeLen = makeFlatBarOffset(origin, leftTip)
 	local leftEdge = makeGuardPart(
 		"ConeEdgeLeft",
-		Vector3.new(CONE_EDGE_THICKNESS, 0.07, leftEdgeLen),
+		Vector3.new(CONE_EDGE_THICKNESS, 0.07, 1),
 		STATE_COLORS.Patrol,
 		Enum.Material.Neon,
 		coneModel,
@@ -553,13 +656,12 @@ local function buildVisionCone(model: Model)
 		0.55,
 		false
 	)
-	registerOffset(leftEdge, leftEdgeCF, nil)
+	coneEdgeLeftPart = leftEdge
 	table.insert(coneEdgeParts, leftEdge)
 
-	local rightEdgeCF, rightEdgeLen = makeFlatBarOffset(origin, rightTip)
 	local rightEdge = makeGuardPart(
 		"ConeEdgeRight",
-		Vector3.new(CONE_EDGE_THICKNESS, 0.07, rightEdgeLen),
+		Vector3.new(CONE_EDGE_THICKNESS, 0.07, 1),
 		STATE_COLORS.Patrol,
 		Enum.Material.Neon,
 		coneModel,
@@ -567,33 +669,27 @@ local function buildVisionCone(model: Model)
 		0.55,
 		false
 	)
-	registerOffset(rightEdge, rightEdgeCF, nil)
+	coneEdgeRightPart = rightEdge
 	table.insert(coneEdgeParts, rightEdge)
 
-	local frontEdgeCF, frontEdgeLen = makeFlatBarOffset(leftTip, rightTip)
-	local frontEdge = makeGuardPart(
-		"ConeEdgeFront",
-		Vector3.new(CONE_EDGE_THICKNESS, 0.07, frontEdgeLen),
-		STATE_COLORS.Patrol,
-		Enum.Material.Neon,
-		coneModel,
-		Enum.PartType.Block,
-		0.55,
-		false
-	)
-	registerOffset(frontEdge, frontEdgeCF, nil)
-	table.insert(coneEdgeParts, frontEdge)
+	for i = 1, CONE_SLICE_COUNT do
+		local frontEdge = makeGuardPart(
+			`ConeEdgeFront_{i}`,
+			Vector3.new(CONE_EDGE_THICKNESS, 0.07, 1),
+			STATE_COLORS.Patrol,
+			Enum.Material.Neon,
+			coneModel,
+			Enum.PartType.Block,
+			0.55,
+			false
+		)
+		table.insert(coneEdgeFrontParts, frontEdge)
+		table.insert(coneEdgeParts, frontEdge)
+	end
 
-	-- Centered forward-pointing chevron always visible inside the narrow corridor walls.
-	local chevY = coneLocalY + 0.06
-	local chevApex = Vector3.new(0, chevY, -range * 0.56)
-	local chevLeft = Vector3.new(-3.6, chevY, -range * 0.36)
-	local chevRight = Vector3.new(3.6, chevY, -range * 0.36)
-
-	local chevLeftCF, chevLeftLen = makeFlatBarOffset(chevLeft, chevApex)
-	local chevLeftPart = makeGuardPart(
+	local chevLeft = makeGuardPart(
 		"ConeChevronLeft",
-		Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, chevLeftLen),
+		Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, 1),
 		STATE_COLORS.Patrol,
 		Enum.Material.Neon,
 		coneModel,
@@ -601,13 +697,12 @@ local function buildVisionCone(model: Model)
 		0.88,
 		false
 	)
-	registerOffset(chevLeftPart, chevLeftCF, nil)
-	table.insert(coneChevronParts, chevLeftPart)
+	coneChevronLeftPart = chevLeft
+	table.insert(coneChevronParts, chevLeft)
 
-	local chevRightCF, chevRightLen = makeFlatBarOffset(chevRight, chevApex)
-	local chevRightPart = makeGuardPart(
+	local chevRight = makeGuardPart(
 		"ConeChevronRight",
-		Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, chevRightLen),
+		Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, 1),
 		STATE_COLORS.Patrol,
 		Enum.Material.Neon,
 		coneModel,
@@ -615,8 +710,8 @@ local function buildVisionCone(model: Model)
 		0.88,
 		false
 	)
-	registerOffset(chevRightPart, chevRightCF, nil)
-	table.insert(coneChevronParts, chevRightPart)
+	coneChevronRightPart = chevRight
+	table.insert(coneChevronParts, chevRight)
 end
 
 local function clearGuardModel()
@@ -639,6 +734,12 @@ local function clearGuardModel()
 	table.clear(coneEdgeParts)
 	table.clear(coneChevronParts)
 	table.clear(conePulseParts)
+	table.clear(coneSliceParts)
+	coneEdgeLeftPart = nil
+	coneEdgeRightPart = nil
+	table.clear(coneEdgeFrontParts)
+	coneChevronLeftPart = nil
+	coneChevronRightPart = nil
 	table.clear(partOffsets)
 end
 
@@ -922,19 +1023,6 @@ local function isValidChaseTarget(player: Player?, now: number): (boolean, BaseP
 	return true, root
 end
 
-local function buildExcludeList(): { Instance }
-	local excludes: { Instance } = {}
-	if guardModel ~= nil then
-		table.insert(excludes, guardModel)
-	end
-	for _, player in Players:GetPlayers() do
-		if player.Character ~= nil then
-			table.insert(excludes, player.Character)
-		end
-	end
-	return excludes
-end
-
 local function hasLineOfSight(targetPos: Vector3, excludes: { Instance }): boolean
 	local origin = Vector3.new(guardPos.X, floorY + 2.5, guardPos.Z)
 	-- Aim slightly below the 4-stud cover crate height so crouching/standing behind crates hides players.
@@ -1036,12 +1124,55 @@ local function moveToward(
 		return 0
 	end
 
-	local step = math.min(dist, speed * dt)
-	local dir = flatDiff / dist
+	local steerTarget = targetPos
+	local navMinX = corridorMinX + WALL_PADDING
+	local navMaxX = corridorMaxX - WALL_PADDING
+	local navMinZ = corridorMinZ + WALL_PADDING
+	local navMaxZ = corridorMaxZ - WALL_PADDING
+
+	if clampBounds and #corridorObstacles > 0 then
+		local sx, sz = GuardNavigation.ComputeSteeredTarget(
+			guardPos.X,
+			guardPos.Z,
+			targetPos.X,
+			targetPos.Z,
+			corridorCenterX,
+			navMinX,
+			navMaxX,
+			navMinZ,
+			navMaxZ,
+			corridorObstacles,
+			GUARD_OBSTACLE_RADIUS,
+			DETOUR_MARGIN
+		)
+		steerTarget = Vector3.new(sx, floorY + ROOT_HEIGHT, sz)
+	end
+
+	local steerDiff = horizontalVector(steerTarget - guardPos)
+	local steerDist = steerDiff.Magnitude
+	if steerDist < 1e-3 then
+		return horizontalVector(targetPos - guardPos).Magnitude
+	end
+
+	local step = math.min(steerDist, speed * dt)
+	local dir = steerDiff / steerDist
 	local nextPos =
 		Vector3.new(guardPos.X + dir.X * step, floorY + ROOT_HEIGHT, guardPos.Z + dir.Z * step)
 	if clampBounds then
 		nextPos = clampPositionToBounds(nextPos)
+		if #corridorObstacles > 0 then
+			local rx, rz = GuardNavigation.ResolveObstacleCollisions(
+				nextPos.X,
+				nextPos.Z,
+				navMinX,
+				navMaxX,
+				navMinZ,
+				navMaxZ,
+				corridorObstacles,
+				GUARD_OBSTACLE_RADIUS
+			)
+			nextPos = Vector3.new(rx, floorY + ROOT_HEIGHT, rz)
+		end
 	end
 
 	local actualMove = horizontalVector(nextPos - guardPos).Magnitude

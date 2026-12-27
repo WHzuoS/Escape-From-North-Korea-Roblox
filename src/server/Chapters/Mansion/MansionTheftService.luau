@@ -403,11 +403,13 @@ local function addKeycardBadgeGui(keycard: BasePart, face: Enum.NormalId)
 	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	gui.Brightness = 0.85
 	gui.Parent = keycard
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(28, 215, 245)
+	bg.BackgroundColor3 = Color3.fromRGB(42, 196, 224)
 	bg.BorderSizePixel = 0
 	bg.Parent = gui
 
@@ -465,7 +467,6 @@ local function attachCarriedVisual(player: Player)
 	local goldColor = Color3.fromRGB(255, 208, 48)
 	local fabricWhite = Color3.fromRGB(248, 244, 232)
 	local royalRed = Color3.fromRGB(190, 28, 38)
-	local cyanGlow = Color3.fromRGB(48, 232, 255)
 	local silverClip = Color3.fromRGB(220, 228, 236)
 
 	local waistband = makeWeldedPart(
@@ -525,15 +526,15 @@ local function attachCarriedVisual(player: Player)
 		Enum.Material.Neon
 	)
 
-	-- Clipped glowing cyan garage keycard badge visible from both front and back.
+	-- Clipped cyan garage keycard badge visible from both front and back.
 	local keycard = makeWeldedPart(
 		model,
 		anchor,
 		"KeycardBadge",
 		CFrame.new(baseOffset + Vector3.new(0.72, 0.28, 0.26)) * CFrame.Angles(0, 0, math.rad(-14)),
 		Vector3.new(0.95, 0.6, 0.12),
-		cyanGlow,
-		Enum.Material.Neon
+		Color3.fromRGB(32, 178, 208),
+		Enum.Material.SmoothPlastic
 	)
 	makeWeldedPart(
 		model,
@@ -550,7 +551,7 @@ local function attachCarriedVisual(player: Player)
 
 	local keyLight = Instance.new("PointLight")
 	keyLight.Color = Color3.fromRGB(70, 235, 255)
-	keyLight.Brightness = 1.6
+	keyLight.Brightness = 0.6
 	keyLight.Range = 10
 	keyLight.Parent = keycard
 

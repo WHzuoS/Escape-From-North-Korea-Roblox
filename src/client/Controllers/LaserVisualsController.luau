@@ -1,5 +1,7 @@
 --!strict
 
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -7,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ChapterConfig = require(Shared:WaitForChild("ChapterConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Tags = require(Shared:WaitForChild("Tags"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local CueController = require(script.Parent:WaitForChild("CueController"))
@@ -143,11 +146,11 @@ local function createEmitterCap(
 	billboard.Name = `{namePrefix}_CueIcon`
 	billboard.Adornee = housing
 	billboard.Size = UDim2.fromScale(1.35, 1.35)
-	billboard.StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0)
+	billboard.StudsOffsetWorldSpace = Vector3.new(0, 1.05, 0)
 	billboard.MaxDistance = 90
 	billboard.LightInfluence = 0
 	billboard.AlwaysOnTop = false
-	billboard.Enabled = true
+	billboard.Enabled = false
 	billboard.Parent = housing
 
 	local iconLabel = Instance.new("TextLabel")
@@ -314,7 +317,7 @@ local function applySafeVisual(entry: LaserVisualEntry)
 		"○",
 		SAFE_COLOR,
 		0.32,
-		true
+		false
 	)
 	setCapVisual(
 		entry.endCap,
@@ -324,7 +327,7 @@ local function applySafeVisual(entry: LaserVisualEntry)
 		"○",
 		SAFE_COLOR,
 		0.32,
-		true
+		false
 	)
 end
 
@@ -429,6 +432,67 @@ local function applyActiveVisual(entry: LaserVisualEntry, now: number)
 	)
 end
 
+local function isPointInsideBox(
+	point: Vector3,
+	cf: CFrame,
+	size: Vector3,
+	shrinkXZ: number
+): boolean
+	local localPos = cf:PointToObjectSpace(point)
+	local half = size * 0.5
+	return math.abs(localPos.X) <= math.max(0, half.X - shrinkXZ)
+		and math.abs(localPos.Y) <= half.Y
+		and math.abs(localPos.Z) <= math.max(0, half.Z - shrinkXZ)
+end
+
+local function isLocalPlayerInLaserZone(entry: LaserVisualEntry): boolean
+	local localPlayer = Players.LocalPlayer
+	if localPlayer == nil then
+		return false
+	end
+	local character = localPlayer.Character
+	if character == nil then
+		return false
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return false
+	end
+	local playerPos = root.Position
+	local midPos = (entry.startPos + entry.endPos) * 0.5
+
+	local checkedRooms: { [Model]: boolean } = {}
+	local matchedRoom = false
+	for _, inst in CollectionService:GetTagged(Tags.Names.LaserEmitter) do
+		local roomModel = inst:FindFirstAncestorOfClass("Model")
+		if roomModel == nil or checkedRooms[roomModel] then
+			continue
+		end
+		checkedRooms[roomModel] = true
+		local boxCF, boxSize = roomModel:GetBoundingBox()
+		if isPointInsideBox(midPos, boxCF, boxSize, 0) then
+			matchedRoom = true
+			if isPointInsideBox(playerPos, boxCF, boxSize, 0.5) then
+				return true
+			end
+		end
+	end
+	if matchedRoom then
+		return false
+	end
+
+	-- Fallback when emitters are not grouped inside a room Model.
+	local seg = entry.endPos - entry.startPos
+	local lenSq = seg:Dot(seg)
+	local t = if lenSq > 1e-4
+		then math.clamp((playerPos - entry.startPos):Dot(seg) / lenSq, 0, 1)
+		else 0
+	local closest = entry.startPos + seg * t
+	local dx = playerPos.X - closest.X
+	local dz = playerPos.Z - closest.Z
+	return math.sqrt(dx * dx + dz * dz) <= 15 and math.abs(playerPos.Y - closest.Y) <= 12
+end
+
 local function isValidLaserState(value: any): boolean
 	return value == "Safe" or value == "Warning" or value == "Active"
 end
@@ -485,10 +549,12 @@ local function onLaserStateChanged(payload: any)
 		applySafeVisual(entry)
 	elseif typedState == "Warning" then
 		applyWarningVisual(entry, now)
-		-- Debounce audio/badge cue so synchronized pairs don't spam LaserWarning.
+		-- Debounce audio/badge cue so synchronized pairs don't spam LaserWarning,
+		-- and only trigger when the local player is actually near/inside the laser zone.
 		if
 			previousState ~= "Warning"
 			and (now - lastWarningCueAt) >= WARNING_CUE_DEBOUNCE_SECONDS
+			and isLocalPlayerInLaserZone(entry)
 		then
 			lastWarningCueAt = now
 			CueController.PlayCue("LaserWarning")

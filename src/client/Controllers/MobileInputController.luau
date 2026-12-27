@@ -349,7 +349,7 @@ function MobileInputController.RunHudBoundsAudit(): { string }
 	local warnings: { string } = {}
 	local camera = Workspace.CurrentCamera
 	local viewport = if camera ~= nil then camera.ViewportSize else Vector2.new(0, 0)
-	if viewport.X <= 0 or viewport.Y <= 0 then
+	if viewport.X <= 1 or viewport.Y <= 1 then
 		return warnings
 	end
 

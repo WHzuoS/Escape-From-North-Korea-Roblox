@@ -90,10 +90,54 @@ local function addCeilingLight(
 		parent = parent,
 	})
 	local light = Instance.new("PointLight")
-	light.Brightness = brightness or 1.4
+	light.Brightness = brightness or 1.0
 	light.Range = range or 34
 	light.Color = resolvedColor
 	light.Parent = fixture
+end
+
+local function addOverheadSignRig(
+	parent: Instance,
+	namePrefix: string,
+	signPos: Vector3,
+	signSize: Vector3,
+	roomCenterX: number,
+	roomWidth: number,
+	ceilingY: number,
+	beamColor: Color3?
+)
+	local color = beamColor or Color3.fromRGB(92, 74, 48)
+	local topY = signPos.Y + signSize.Y * 0.5
+	GrayboxPrimitives.MakePart({
+		name = `{namePrefix}_Crossbar`,
+		position = Vector3.new(roomCenterX, topY + 0.25, signPos.Z - 0.25),
+		size = Vector3.new(roomWidth, 0.5, 0.45),
+		color = color,
+		material = Enum.Material.Metal,
+		canCollide = false,
+		castShadow = false,
+		parent = parent,
+	})
+
+	local rodHeight = ceilingY - topY
+	if rodHeight > 0.2 then
+		for _, xSign in { -1, 1 } do
+			GrayboxPrimitives.MakePart({
+				name = `{namePrefix}_Strut_{if xSign < 0 then "L" else "R"}`,
+				position = Vector3.new(
+					signPos.X + xSign * (signSize.X * 0.35),
+					topY + rodHeight * 0.5,
+					signPos.Z - 0.25
+				),
+				size = Vector3.new(0.28, rodHeight, 0.28),
+				color = color,
+				material = Enum.Material.Metal,
+				canCollide = false,
+				castShadow = false,
+				parent = parent,
+			})
+		end
+	end
 end
 
 local function addDoorSurfaceLabel(
@@ -309,8 +353,8 @@ local function buildPedestalAndTrophy(room: Instance)
 		"KeycardProp",
 		keycardCFrame,
 		Vector3.new(1.55, 0.98, 0.14),
-		Color3.fromRGB(48, 232, 255),
-		Enum.Material.Neon
+		Color3.fromRGB(32, 178, 208),
+		Enum.Material.SmoothPlastic
 	)
 
 	-- Clip clasp joining the keycard to the gold waistband
@@ -328,11 +372,13 @@ local function buildPedestalAndTrophy(room: Instance)
 	keyGui.Face = Enum.NormalId.Front
 	keyGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	keyGui.PixelsPerStud = 40
+	keyGui.LightInfluence = 0
+	keyGui.Brightness = 0.85
 	keyGui.Parent = keycard
 
 	local keyBg = Instance.new("Frame")
 	keyBg.Size = UDim2.fromScale(1, 1)
-	keyBg.BackgroundColor3 = Color3.fromRGB(28, 215, 245)
+	keyBg.BackgroundColor3 = Color3.fromRGB(42, 196, 224)
 	keyBg.BorderSizePixel = 0
 	keyBg.Parent = keyGui
 
@@ -348,15 +394,15 @@ local function buildPedestalAndTrophy(room: Instance)
 	keyLabel.Position = UDim2.fromScale(0.04, 0.36)
 	keyLabel.BackgroundTransparency = 1
 	keyLabel.Text = "GARAGE KEY"
-	keyLabel.TextColor3 = Color3.fromRGB(10, 26, 42)
+	keyLabel.TextColor3 = Color3.fromRGB(10, 24, 38)
 	keyLabel.TextScaled = true
 	keyLabel.Font = Enum.Font.GothamBlack
 	keyLabel.Parent = keyBg
 
 	local keyLight = Instance.new("PointLight")
 	keyLight.Color = Color3.fromRGB(70, 235, 255)
-	keyLight.Brightness = 1.8
-	keyLight.Range = 14
+	keyLight.Brightness = 0.6
+	keyLight.Range = 10
 	keyLight.Parent = keycard
 
 	-- Overhead spotlight illuminating the pedestal
@@ -372,8 +418,8 @@ local function buildPedestalAndTrophy(room: Instance)
 	})
 	local spotLight = Instance.new("SpotLight")
 	spotLight.Face = Enum.NormalId.Bottom
-	spotLight.Brightness = 3.2
-	spotLight.Range = 24
+	spotLight.Brightness = 1.45
+	spotLight.Range = 22
 	spotLight.Angle = 48
 	spotLight.Color = Color3.fromRGB(255, 240, 195)
 	spotLight.Parent = spotHolder
@@ -434,9 +480,12 @@ local function makeMansionMovingPlatform(
 	gui.Parent = platform
 
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Position = UDim2.fromScale(0.5, 0.5)
+	label.Size = UDim2.fromOffset(size.X * 18, size.Z * 16)
+	label.Rotation = 90
 	label.BackgroundTransparency = 1
-	label.Text = "◄  ◆  ►"
+	label.Text = "◄\u{00A0}◆\u{00A0}►"
 	label.TextColor3 = Color3.fromRGB(48, 22, 18)
 	label.TextScaled = true
 	label.Font = Enum.Font.GothamBlack
@@ -493,20 +542,20 @@ local function buildGrandFoyer(parent: Instance)
 		}
 	)
 
-	-- Entry landing (Z: 170 to 190, top Y=0)
+	-- Entry landing (Z: 170 to 190, top Y=0; inset X to avoid coplanar overlap with pit walls)
 	GrayboxPrimitives.MakePart({
 		name = "FoyerEntryLanding",
 		position = ORIGIN + Vector3.new(0, -6, 180),
-		size = Vector3.new(32, 12, 20),
+		size = Vector3.new(30, 12, 20),
 		color = Color3.fromRGB(122, 98, 72),
 		material = Enum.Material.Marble,
 		parent = room,
 	})
-	-- Far gallery landing (Z: 100 to 112, top Y=0)
+	-- Far gallery landing (Z: 100 to 112, top Y=0; inset X to avoid coplanar overlap with pit walls)
 	GrayboxPrimitives.MakePart({
 		name = "FoyerExitLanding",
 		position = ORIGIN + Vector3.new(0, -6, 106),
-		size = Vector3.new(32, 12, 12),
+		size = Vector3.new(30, 12, 12),
 		color = Color3.fromRGB(122, 98, 72),
 		material = Enum.Material.Marble,
 		parent = room,
@@ -633,13 +682,25 @@ local function buildGrandFoyer(parent: Instance)
 		parent = room,
 	})
 
+	local foyerSignPos = ORIGIN + Vector3.new(0, 14.2, 170)
+	local foyerSignSize = Vector3.new(15, 2.0, 0.3)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"BIG KIM'S PALACE — CHANDELIER FOYER",
-		facePlusZ(ORIGIN + Vector3.new(0, 14.2, 170)),
-		Vector3.new(15, 2.0, 0.3),
+		facePlusZ(foyerSignPos),
+		foyerSignSize,
 		Color3.fromRGB(64, 18, 22),
 		Color3.fromRGB(255, 222, 96)
+	)
+	addOverheadSignRig(
+		room,
+		"FoyerSignRig",
+		foyerSignPos,
+		foyerSignSize,
+		ORIGIN.X,
+		30,
+		18,
+		Color3.fromRGB(182, 146, 52)
 	)
 	GrayboxPrimitives.MakeSign(
 		room,
@@ -674,7 +735,7 @@ local function buildPortraitGallery(parent: Instance)
 		Color3.fromRGB(96, 82, 68),
 		{
 			plusZ = { fullOpen = true },
-			minusZ = { width = 12, height = 12, offset = 0 },
+			minusZ = { fullOpen = true },
 		}
 	)
 
@@ -778,13 +839,25 @@ local function buildPortraitGallery(parent: Instance)
 		0
 	)
 
+	local gallerySignPos = ORIGIN + Vector3.new(0, 13.4, 86)
+	local gallerySignSize = Vector3.new(14, 1.8, 0.3)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"ROYAL PORTRAIT GALLERY — WATCH THE LASERS",
-		facePlusZ(ORIGIN + Vector3.new(0, 13.4, 86)),
-		Vector3.new(14, 1.8, 0.3),
+		facePlusZ(gallerySignPos),
+		gallerySignSize,
 		Color3.fromRGB(54, 20, 24),
 		Color3.fromRGB(255, 214, 96)
+	)
+	addOverheadSignRig(
+		room,
+		"GallerySignRig",
+		gallerySignPos,
+		gallerySignSize,
+		ORIGIN.X,
+		20,
+		16,
+		Color3.fromRGB(182, 146, 52)
 	)
 	GrayboxPrimitives.MakeSign(
 		room,
@@ -818,7 +891,7 @@ local function buildBedroom(parent: Instance)
 		Color3.fromRGB(132, 42, 48),
 		Color3.fromRGB(118, 92, 66),
 		{
-			plusZ = { fullOpen = true },
+			plusZ = { width = 12, height = 12, offset = 0 },
 			minusZ = { width = 12, height = 12, offset = 0 },
 		}
 	)
@@ -857,18 +930,18 @@ local function buildBedroom(parent: Instance)
 		})
 	end
 
-	-- Ornate bed pushed against -X wall (keeps center sightline open)
+	-- Ornate bed pushed against -X wall (keeps center sightline open; zero headboard/frame overlap)
 	GrayboxPrimitives.MakePart({
 		name = "RoyalBedFrame",
-		position = ORIGIN + Vector3.new(-11.2, 1.4, -18),
-		size = Vector3.new(7.2, 2.8, 10.5),
+		position = ORIGIN + Vector3.new(-10.6, 1.4, -18),
+		size = Vector3.new(7.0, 2.8, 10.5),
 		color = Color3.fromRGB(110, 68, 36),
 		material = Enum.Material.Wood,
 		parent = room,
 	})
 	GrayboxPrimitives.MakePart({
 		name = "RoyalBedMattress",
-		position = ORIGIN + Vector3.new(-11.2, 3.15, -18),
+		position = ORIGIN + Vector3.new(-10.6, 3.15, -18),
 		size = Vector3.new(6.6, 0.9, 9.8),
 		color = Color3.fromRGB(184, 32, 42),
 		material = Enum.Material.Fabric,
@@ -876,15 +949,15 @@ local function buildBedroom(parent: Instance)
 	})
 	GrayboxPrimitives.MakePart({
 		name = "RoyalBedHeadboard",
-		position = ORIGIN + Vector3.new(-14.4, 4.4, -18),
-		size = Vector3.new(0.9, 6.2, 10.5),
+		position = ORIGIN + Vector3.new(-14.55, 3.7, -18),
+		size = Vector3.new(0.9, 7.4, 10.7),
 		color = Color3.fromRGB(224, 182, 52),
 		material = Enum.Material.Metal,
 		parent = room,
 	})
 	GrayboxPrimitives.MakePart({
 		name = "RoyalBedPillow",
-		position = ORIGIN + Vector3.new(-12.9, 3.85, -18),
+		position = ORIGIN + Vector3.new(-12.8, 3.85, -18),
 		size = Vector3.new(2.0, 0.65, 6.2),
 		color = Color3.fromRGB(246, 240, 224),
 		material = Enum.Material.Fabric,
@@ -966,9 +1039,19 @@ local function buildCollapsingHallway(parent: Instance)
 		Color3.fromRGB(84, 72, 64),
 		{
 			plusZ = { fullOpen = true },
-			minusZ = { width = 14, height = 12, offset = 0 },
+			minusZ = { fullOpen = true },
 		}
 	)
+
+	-- Seal top sky strip above Bedroom ceiling (Y: 17..19) at Z = -34.5
+	GrayboxPrimitives.MakePart({
+		name = "Wall_PlusZ_UpperBulkhead",
+		position = ORIGIN + Vector3.new(0, 18.0, -34.5),
+		size = Vector3.new(20, 2, 1),
+		color = Color3.fromRGB(118, 48, 52),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
 
 	-- Long red carpet runner guiding sightline straight toward the garage
 	GrayboxPrimitives.MakePart({
@@ -1051,13 +1134,25 @@ local function buildCollapsingHallway(parent: Instance)
 	end
 
 	-- Overhead exit signs facing +Z (straight at the sprinting player)
+	local hallwayExitSignPos = ORIGIN + Vector3.new(0, 14.5, -75)
+	local hallwayExitSignSize = Vector3.new(10, 2.0, 0.3)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"EXIT — GARAGE",
-		facePlusZ(ORIGIN + Vector3.new(0, 14.5, -75)),
-		Vector3.new(10, 2.0, 0.3),
+		facePlusZ(hallwayExitSignPos),
+		hallwayExitSignSize,
 		Color3.fromRGB(22, 112, 54),
 		Color3.fromRGB(245, 255, 245)
+	)
+	addOverheadSignRig(
+		room,
+		"HallwayExitSignRig",
+		hallwayExitSignPos,
+		hallwayExitSignSize,
+		ORIGIN.X,
+		18,
+		18,
+		Color3.fromRGB(48, 60, 52)
 	)
 	GrayboxPrimitives.MakeSign(
 		room,
@@ -1145,16 +1240,26 @@ local function buildCourtyardChasmWing(parent: Instance)
 		Color3.fromRGB(78, 68, 62),
 		{
 			omitFloor = true,
-			plusZ = { fullOpen = true },
-			minusZ = { width = 14, height = 12, offset = 0 },
+			plusZ = { width = 14, height = 12, offset = 0 },
+			minusZ = { fullOpen = true },
 		}
 	)
 
-	-- Entry balcony (Z: -168 to -156, top Y=0)
+	-- Seal top sky strip above Garage ceiling (Y: 17..19) at Z = -276.5
+	GrayboxPrimitives.MakePart({
+		name = "Wall_MinusZ_UpperBulkhead",
+		position = ORIGIN + Vector3.new(0, 18.0, -276.5),
+		size = Vector3.new(28, 2, 1),
+		color = Color3.fromRGB(108, 42, 46),
+		material = Enum.Material.Concrete,
+		parent = room,
+	})
+
+	-- Entry balcony (Z: -168 to -155, top Y=0)
 	GrayboxPrimitives.MakePart({
 		name = "CourtyardEntryBalcony",
-		position = ORIGIN + Vector3.new(0, -6, -162),
-		size = Vector3.new(28, 12, 12),
+		position = ORIGIN + Vector3.new(0, -6, -161.5),
+		size = Vector3.new(28, 12, 13),
 		color = Color3.fromRGB(108, 92, 74),
 		material = Enum.Material.Marble,
 		parent = room,
@@ -1332,13 +1437,25 @@ local function buildCourtyardChasmWing(parent: Instance)
 		table.insert(trackedHallwaySegments, segment)
 	end
 
+	local chasmSignPos = ORIGIN + Vector3.new(0, 14.2, -168)
+	local chasmSignSize = Vector3.new(14, 2.0, 0.3)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"CRUMBLING CHASM — KEEP SPRINTING!",
-		facePlusZ(ORIGIN + Vector3.new(0, 14.2, -168)),
-		Vector3.new(14, 2.0, 0.3),
+		facePlusZ(chasmSignPos),
+		chasmSignSize,
 		Color3.fromRGB(68, 22, 18),
 		Color3.fromRGB(255, 224, 96)
+	)
+	addOverheadSignRig(
+		room,
+		"ChasmSignRig",
+		chasmSignPos,
+		chasmSignSize,
+		ORIGIN.X,
+		26,
+		18,
+		Color3.fromRGB(92, 54, 48)
 	)
 	GrayboxPrimitives.MakeSign(
 		room,
@@ -1396,7 +1513,7 @@ local function buildGetawayCar(parent: Instance): Model
 		parent = car,
 	})
 
-	-- Cabin roof and pillars (non-colliding so players seat inside cleanly)
+	-- Cabin roof and A/B/C pillars (non-colliding so players seat inside cleanly)
 	GrayboxPrimitives.MakePart({
 		name = "CarRoof",
 		position = basePos + Vector3.new(0, 5.2, 1.0),
@@ -1406,6 +1523,37 @@ local function buildGetawayCar(parent: Instance): Model
 		canCollide = false,
 		parent = car,
 	})
+	for _, xSide in { -3.55, 3.55 } do
+		GrayboxPrimitives.MakePart({
+			name = "CarPillarA",
+			cframe = CFrame.new(basePos + Vector3.new(xSide, 4.15, -3.45))
+				* CFrame.Angles(math.rad(-24), 0, 0),
+			size = Vector3.new(0.35, 2.05, 0.35),
+			color = goldPaint,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			parent = car,
+		})
+		GrayboxPrimitives.MakePart({
+			name = "CarPillarB",
+			position = basePos + Vector3.new(xSide, 4.15, 0.8),
+			size = Vector3.new(0.35, 1.85, 0.45),
+			color = goldPaint,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			parent = car,
+		})
+		GrayboxPrimitives.MakePart({
+			name = "CarPillarC",
+			cframe = CFrame.new(basePos + Vector3.new(xSide, 4.15, 5.32))
+				* CFrame.Angles(math.rad(20), 0, 0),
+			size = Vector3.new(0.35, 2.0, 0.45),
+			color = goldPaint,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			parent = car,
+		})
+	end
 	GrayboxPrimitives.MakePart({
 		name = "Windshield",
 		cframe = CFrame.new(basePos + Vector3.new(0, 4.25, -3.4))
@@ -1552,7 +1700,7 @@ local function buildGarage(parent: Instance)
 		Color3.fromRGB(98, 102, 108),
 		Color3.fromRGB(76, 80, 86),
 		{
-			plusZ = { fullOpen = true },
+			plusZ = { width = 14, height = 12, offset = 0 },
 			minusZ = { width = 18, height = 12, offset = 0 },
 		}
 	)
@@ -1597,14 +1745,34 @@ local function buildGarage(parent: Instance)
 		material = Enum.Material.WoodPlanks,
 		parent = room,
 	})
-	GrayboxPrimitives.MakePart({
-		name = "TireStack",
-		position = ORIGIN + Vector3.new(13.8, 2.4, -289),
-		size = Vector3.new(3.2, 4.8, 3.2),
-		color = Color3.fromRGB(34, 36, 40),
-		material = Enum.Material.Rubber,
-		parent = room,
-	})
+	local tireJitters = {
+		Vector2.new(0, 0),
+		Vector2.new(0.18, -0.1),
+		Vector2.new(-0.14, 0.14),
+		Vector2.new(0.08, 0.06),
+	}
+	for i, jitter in tireJitters do
+		local tirePos = ORIGIN + Vector3.new(13.8 + jitter.X, 0.55 + (i - 1) * 1.1, -289 + jitter.Y)
+		GrayboxPrimitives.MakePart({
+			name = `TireStack_{i}`,
+			cframe = CFrame.new(tirePos) * CFrame.Angles(0, 0, math.rad(90)),
+			size = Vector3.new(1.1, 3.1, 3.1),
+			color = Color3.fromRGB(32, 34, 38),
+			material = Enum.Material.Rubber,
+			shape = Enum.PartType.Cylinder,
+			parent = room,
+		})
+		GrayboxPrimitives.MakePart({
+			name = `TireStackHub_{i}`,
+			cframe = CFrame.new(tirePos) * CFrame.Angles(0, 0, math.rad(90)),
+			size = Vector3.new(1.14, 1.45, 1.45),
+			color = Color3.fromRGB(72, 76, 84),
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = room,
+		})
+	end
 	GrayboxPrimitives.MakePart({
 		name = "StorageRack",
 		position = ORIGIN + Vector3.new(14.2, 4.0, -299),
@@ -1766,10 +1934,26 @@ local function buildDriveway(parent: Instance)
 	end
 
 	-- Far runway marker arch framing the scripted getaway car exit
+	GrayboxPrimitives.MakePart({
+		name = "RunwayGateCrossbarTop",
+		position = ORIGIN + Vector3.new(0, 13.5, -399),
+		size = Vector3.new(24.2, 0.9, 1.0),
+		color = Color3.fromRGB(54, 58, 66),
+		material = Enum.Material.Metal,
+		parent = driveway,
+	})
+	GrayboxPrimitives.MakePart({
+		name = "RunwayGateCrossbarBottom",
+		position = ORIGIN + Vector3.new(0, 11.4, -399),
+		size = Vector3.new(24.2, 0.55, 0.75),
+		color = Color3.fromRGB(54, 58, 66),
+		material = Enum.Material.Metal,
+		parent = driveway,
+	})
 	GrayboxPrimitives.MakeSign(
 		driveway,
 		"ESCAPE!",
-		facePlusZ(ORIGIN + Vector3.new(0, 12.5, -399)),
+		facePlusZ(ORIGIN + Vector3.new(0, 12.45, -398.45)),
 		Vector3.new(14, 3.0, 0.35),
 		Color3.fromRGB(22, 112, 54),
 		Color3.fromRGB(245, 255, 245)

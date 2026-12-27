@@ -43,8 +43,8 @@ local PALETTE = {
 	PAINTED_STEEL_ALT = Color3.fromRGB(40, 46, 44),
 	DARK_STEEL = Color3.fromRGB(30, 34, 36),
 	CHIPPED_STEEL = Color3.fromRGB(76, 80, 82),
-	RUST_DARK = Color3.fromRGB(50, 38, 32),
-	RUST_MUTED = Color3.fromRGB(62, 42, 32),
+	RUST_DARK = Color3.fromRGB(46, 44, 42),
+	RUST_MUTED = Color3.fromRGB(54, 48, 44),
 	GRIME_STEEL = Color3.fromRGB(32, 31, 29),
 	IRON_ROLLER = Color3.fromRGB(26, 28, 30),
 	CONCRETE_MAIN = Color3.fromRGB(100, 98, 92),
@@ -333,8 +333,8 @@ local function buildConcreteFrame(
 		baseCF,
 		frameFolder,
 		"LeftJamb",
-		Vector3.new(0.70, 9.00, 1.24),
-		CFrame.new(-2.85, 4.50, 0),
+		Vector3.new(1.20, 9.00, 1.24),
+		CFrame.new(-3.10, 4.50, 0),
 		PALETTE.CONCRETE_MAIN,
 		Enum.Material.Concrete,
 		{ canCollide = true, canTouch = true, canQuery = true }
@@ -343,8 +343,8 @@ local function buildConcreteFrame(
 		baseCF,
 		frameFolder,
 		"RightJamb",
-		Vector3.new(0.70, 9.00, 1.24),
-		CFrame.new(2.85, 4.50, 0),
+		Vector3.new(1.20, 9.00, 1.24),
+		CFrame.new(3.10, 4.50, 0),
 		PALETTE.CONCRETE_MAIN,
 		Enum.Material.Concrete,
 		{ canCollide = true, canTouch = true, canQuery = true }
@@ -353,7 +353,7 @@ local function buildConcreteFrame(
 		baseCF,
 		frameFolder,
 		"TopHeader",
-		Vector3.new(6.40, 0.90, 1.28),
+		Vector3.new(7.40, 0.90, 1.28),
 		CFrame.new(0, 9.45, 0),
 		PALETTE.CONCRETE_MAIN,
 		Enum.Material.Concrete,
@@ -362,12 +362,12 @@ local function buildConcreteFrame(
 
 	-- Aged & floor-grime stained concrete lower skirts (offset proud to prevent z-fighting)
 	for _, side in { -1, 1 } do
-		local jx = side * 2.85
+		local jx = side * 3.10
 		makeLocalPart(
 			baseCF,
 			frameFolder,
 			`GrimeSkirt_{side}`,
-			Vector3.new(0.73, 1.38, 1.27),
+			Vector3.new(1.23, 1.38, 1.27),
 			CFrame.new(jx, 0.69, 0),
 			PALETTE.CONCRETE_STAINED,
 			Enum.Material.Concrete,
@@ -378,7 +378,7 @@ local function buildConcreteFrame(
 			baseCF,
 			frameFolder,
 			`BaseReveal_{side}`,
-			Vector3.new(0.75, 0.24, 1.29),
+			Vector3.new(1.25, 0.24, 1.29),
 			CFrame.new(jx, 0.12, 0),
 			PALETTE.CONCRETE_DARK,
 			Enum.Material.Basalt,
@@ -390,7 +390,7 @@ local function buildConcreteFrame(
 			frameFolder,
 			`BevelOuter_{side}`,
 			Vector3.new(0.10, 9.00, 0.10),
-			CFrame.new(side * 3.16, 4.50, -0.60) * CFrame.Angles(0, math.rad(45), 0),
+			CFrame.new(side * 3.66, 4.50, -0.60) * CFrame.Angles(0, math.rad(45), 0),
 			PALETTE.CONCRETE_DARK,
 			Enum.Material.Concrete,
 			{ castShadow = false }
@@ -401,7 +401,7 @@ local function buildConcreteFrame(
 			frameFolder,
 			`ConcreteStain_{side}`,
 			Vector3.new(0.42, 1.65, 0.02),
-			CFrame.new(jx + side * 0.08, 3.8 + (side > 0 and 0.9 or -0.5), -0.63),
+			CFrame.new(jx + side * 0.12, 3.8 + (side > 0 and 0.9 or -0.5), -0.63),
 			PALETTE.CONCRETE_STAINED,
 			Enum.Material.Concrete,
 			{ castShadow = false }
@@ -461,7 +461,7 @@ local function buildConcreteFrame(
 		baseCF,
 		frameFolder,
 		"HeaderStainStrip",
-		Vector3.new(6.42, 0.18, 1.30),
+		Vector3.new(7.42, 0.18, 1.30),
 		CFrame.new(0, 9.81, 0),
 		PALETTE.CONCRETE_STAINED,
 		Enum.Material.Concrete,
@@ -488,7 +488,7 @@ local function buildConcreteFrame(
 		Vector3.new(5.04, 0.05, 1.30),
 		CFrame.new(0, 0.025, 0),
 		PALETTE.GRIME_STEEL,
-		Enum.Material.DiamondPlate,
+		Enum.Material.Slate,
 		{ castShadow = false }
 	)
 	-- Exterior sliding-path floor channel strip
@@ -499,7 +499,7 @@ local function buildConcreteFrame(
 		Vector3.new(10.6, 0.03, 0.30),
 		CFrame.new(2.40 * slideDir, 0.015, LEAF_CENTER_Z),
 		PALETTE.DARK_STEEL,
-		Enum.Material.DiamondPlate,
+		Enum.Material.Slate,
 		{ castShadow = false }
 	)
 	-- Lower floor guide pin keeping the trailing bottom edge aligned as it slides
@@ -523,13 +523,13 @@ local function buildConcreteFrame(
 	)
 
 	-- Cell Identification Plates:
-	-- Exterior mounted clearly on the concrete wall beside the strike jamb (never obscured by rail or receiver!)
+	-- Exterior mounted flush on the widened strike jamb (LeftJamb for slideDir=1, RightJamb for slideDir=-1)
 	buildCellPlaque(
 		baseCF,
 		stationary,
 		"CellIdPlate_Exterior",
-		CFrame.new(-3.75 * slideDir, 7.15, -0.555),
-		Vector3.new(0.76, 0.50, 0.05),
+		CFrame.new(-3.28 * slideDir, 7.15, -0.645),
+		Vector3.new(0.62, 0.44, 0.05),
 		cellNumber
 	)
 	buildCellPlaque(
@@ -730,7 +730,7 @@ local function buildOverheadRailAssembly(baseCF: CFrame, stationary: Folder, sli
 			Vector3.new(0.08, 0.26, 0.20),
 			CFrame.new(bx, RAIL_CENTER_Y - 0.29, -0.73) * CFrame.Angles(0, math.rad(180), 0),
 			PALETTE.RUST_DARK,
-			Enum.Material.Metal,
+			Enum.Material.Slate,
 			{ className = "WedgePart", castShadow = false }
 		)
 		-- 2 lower anchor bolts visible beneath the rail flange
@@ -821,7 +821,7 @@ local function buildRollerCarriage(baseCF: CFrame, leaf: Model, index: number, c
 		Vector3.new(0.56, 0.34, 0.05),
 		CFrame.new(carriageX, 8.82, LEAF_CENTER_Z - 0.16),
 		PALETTE.RUST_DARK,
-		Enum.Material.Metal
+		Enum.Material.Slate
 	)
 	buildBoltCluster(
 		baseCF,
@@ -856,7 +856,7 @@ local function buildRollerCarriage(baseCF: CFrame, leaf: Model, index: number, c
 		Vector3.new(0.24, 0.16, 0.16),
 		CFrame.new(carriageX, ROLLER_CENTER_Y, LEAF_CENTER_Z) * CFrame.Angles(0, math.rad(90), 0),
 		PALETTE.RUST_DARK,
-		Enum.Material.Metal,
+		Enum.Material.Slate,
 		{ shape = Enum.PartType.Cylinder, castShadow = false }
 	)
 	-- Axle bolt & hex nut on exterior yoke face
@@ -1051,7 +1051,7 @@ local function buildLockAndHandles(baseCF: CFrame, leaf: Model, slideDir: number
 		Vector3.new(0.08, 1.24, 0.44),
 		CFrame.new(lockX + 0.42 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z),
 		PALETTE.RUST_DARK,
-		Enum.Material.Metal,
+		Enum.Material.Slate,
 		{ castShadow = false }
 	)
 	-- 4 hex mounting bolts on exterior and interior lockbox faces
@@ -1274,7 +1274,7 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 					Vector3.new(0.46, 0.42, 0.03),
 					CFrame.new(cx, cy, LEAF_CENTER_Z + fz * (FRAME_DEPTH / 2 + 0.015)),
 					PALETTE.RUST_DARK,
-					Enum.Material.Metal,
+					Enum.Material.Slate,
 					{ castShadow = false }
 				)
 				makeBolt(
@@ -1396,7 +1396,7 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 				Vector3.new(0.18, b.h + 0.08, 0.27),
 				CFrame.new(sx * (INNER_OPENING_WIDTH / 2 - 0.09), b.y, LEAF_CENTER_Z),
 				PALETTE.RUST_DARK,
-				Enum.Material.Metal,
+				Enum.Material.Slate,
 				{ castShadow = false }
 			)
 			makeBolt(
@@ -1468,7 +1468,7 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 				0.07,
 				BAR_DIAMETER + 0.06,
 				PALETTE.RUST_DARK,
-				Enum.Material.Metal,
+				Enum.Material.Slate,
 				false
 			)
 		end
@@ -1484,7 +1484,7 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 					0.08,
 					BAR_DIAMETER + 0.06,
 					PALETTE.RUST_DARK,
-					Enum.Material.Metal,
+					Enum.Material.Slate,
 					false
 				)
 			end

@@ -93,10 +93,10 @@ local STUN_DASH_SECONDS = 0.32
 local DEFEAT_SINK_SECONDS = 0.85
 local DEFEAT_SINK_DEPTH = 6.5
 
-local DEFAULT_ARENA_CENTER = Vector3.new(0, 9, -317)
+local DEFAULT_ARENA_CENTER = Vector3.new(0, 9, -532)
 local DEFAULT_ARENA_SIZE = Vector3.new(46, 18, 40)
-local DEFAULT_SPAWN_POS = Vector3.new(0, ROOT_HEIGHT, -329)
-local DEFAULT_GRATE_POS = Vector3.new(0, ROOT_HEIGHT, -317)
+local DEFAULT_SPAWN_POS = Vector3.new(0, ROOT_HEIGHT, -544)
+local DEFAULT_GRATE_POS = Vector3.new(0, ROOT_HEIGHT, -532)
 
 local DIM_LIGHT_COLOR = Color3.fromRGB(45, 50, 55)
 local LIT_LIGHT_COLOR = Color3.fromRGB(52, 211, 153)
@@ -613,6 +613,8 @@ local function buildChargeLane(parent: Instance)
 	model.Parent = parent
 	laneModel = model
 
+	local initCF = CFrame.new(arenaCenter.X, floorY + 0.22, arenaCenter.Z)
+
 	local fill = makeRigPart(
 		"LaneFill",
 		Vector3.new(6.8, 0.08, 10),
@@ -623,9 +625,11 @@ local function buildChargeLane(parent: Instance)
 		1,
 		false
 	)
+	fill.CFrame = initCF
+	model.PrimaryPart = fill
 	laneFillPart = fill
 
-	laneEdgeLeft = makeRigPart(
+	local edgeLeft = makeRigPart(
 		"LaneEdgeLeft",
 		Vector3.new(0.35, 0.12, 10),
 		Color3.fromRGB(255, 245, 245),
@@ -635,7 +639,10 @@ local function buildChargeLane(parent: Instance)
 		1,
 		false
 	)
-	laneEdgeRight = makeRigPart(
+	edgeLeft.CFrame = initCF
+	laneEdgeLeft = edgeLeft
+
+	local edgeRight = makeRigPart(
 		"LaneEdgeRight",
 		Vector3.new(0.35, 0.12, 10),
 		Color3.fromRGB(255, 245, 245),
@@ -645,6 +652,8 @@ local function buildChargeLane(parent: Instance)
 		1,
 		false
 	)
+	edgeRight.CFrame = initCF
+	laneEdgeRight = edgeRight
 
 	for i = 1, 3 do
 		local leftBar = makeRigPart(
@@ -657,6 +666,7 @@ local function buildChargeLane(parent: Instance)
 			1,
 			false
 		)
+		leftBar.CFrame = initCF
 		local rightBar = makeRigPart(
 			`LaneChevronR_{i}`,
 			Vector3.new(0.5, 0.14, 3.0),
@@ -667,6 +677,7 @@ local function buildChargeLane(parent: Instance)
 			1,
 			false
 		)
+		rightBar.CFrame = initCF
 		table.insert(laneChevronParts, {
 			left = leftBar,
 			right = rightBar,

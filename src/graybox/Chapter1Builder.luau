@@ -30,17 +30,61 @@ local function addCeilingLight(parent: Instance, pos: Vector3, size: Vector3?, r
 		name = "CeilingLight",
 		position = pos,
 		size = size or Vector3.new(6, 0.3, 1.4),
-		color = Color3.fromRGB(240, 244, 225),
+		color = Color3.fromRGB(220, 224, 210),
 		material = Enum.Material.Neon,
 		canCollide = false,
 		castShadow = false,
 		parent = parent,
 	})
 	local light = Instance.new("PointLight")
-	light.Brightness = 1.4
+	light.Brightness = 1.0
 	light.Range = range or 32
 	light.Color = Color3.fromRGB(245, 242, 230)
 	light.Parent = fixture
+end
+
+local function addOverheadSignRig(
+	parent: Instance,
+	namePrefix: string,
+	signPos: Vector3,
+	signSize: Vector3,
+	roomCenterX: number,
+	roomWidth: number,
+	ceilingY: number,
+	beamColor: Color3?
+)
+	local color = beamColor or Color3.fromRGB(48, 54, 60)
+	local topY = signPos.Y + signSize.Y * 0.5
+	GrayboxPrimitives.MakePart({
+		name = `{namePrefix}_Crossbar`,
+		position = Vector3.new(roomCenterX, topY + 0.25, signPos.Z - 0.25),
+		size = Vector3.new(roomWidth, 0.5, 0.45),
+		color = color,
+		material = Enum.Material.Metal,
+		canCollide = false,
+		castShadow = false,
+		parent = parent,
+	})
+
+	local rodHeight = ceilingY - topY
+	if rodHeight > 0.2 then
+		for _, xSign in { -1, 1 } do
+			GrayboxPrimitives.MakePart({
+				name = `{namePrefix}_Strut_{if xSign < 0 then "L" else "R"}`,
+				position = Vector3.new(
+					signPos.X + xSign * (signSize.X * 0.35),
+					topY + rodHeight * 0.5,
+					signPos.Z - 0.25
+				),
+				size = Vector3.new(0.28, rodHeight, 0.28),
+				color = color,
+				material = Enum.Material.Metal,
+				canCollide = false,
+				castShadow = false,
+				parent = parent,
+			})
+		end
+	end
 end
 
 local function addDoorSurfaceLabel(
@@ -278,7 +322,7 @@ local function buildPrisonCell(parent: Instance)
 		name = "ToiletBase",
 		position = Vector3.new(-6.6, 0.9, -10),
 		size = Vector3.new(2.6, 1.8, 2.8),
-		color = Color3.fromRGB(220, 222, 224),
+		color = Color3.fromRGB(192, 196, 200),
 		material = Enum.Material.SmoothPlastic,
 		parent = room,
 	})
@@ -286,7 +330,7 @@ local function buildPrisonCell(parent: Instance)
 		name = "ToiletTank",
 		position = Vector3.new(-7.6, 2.5, -10),
 		size = Vector3.new(1.1, 2.2, 2.6),
-		color = Color3.fromRGB(220, 222, 224),
+		color = Color3.fromRGB(192, 196, 200),
 		material = Enum.Material.SmoothPlastic,
 		parent = room,
 	})
@@ -304,7 +348,7 @@ local function buildPrisonCell(parent: Instance)
 		name = "ToiletShard",
 		cframe = CFrame.new(-6.0, 2.25, -9.8) * CFrame.Angles(0, math.rad(25), math.rad(18)),
 		size = Vector3.new(0.45, 0.25, 1.6),
-		color = Color3.fromRGB(175, 235, 255),
+		color = Color3.fromRGB(95, 215, 245),
 		material = Enum.Material.Neon,
 		canCollide = false,
 		parent = room,
@@ -373,7 +417,7 @@ local function buildFlankingDetentionCell(
 		parent,
 		`DetentionCell_{cellNumber}`,
 		center,
-		Vector3.new(10, 12, 12),
+		Vector3.new(10, 14, 12),
 		Color3.fromRGB(88, 90, 92),
 		Color3.fromRGB(68, 70, 72),
 		{
@@ -401,7 +445,7 @@ local function buildFlankingDetentionCell(
 	})
 	addCeilingLight(
 		cell,
-		Vector3.new(center.X, center.Y + 5.75, center.Z),
+		Vector3.new(center.X, center.Y + 6.7, center.Z),
 		Vector3.new(3, 0.25, 0.9),
 		20
 	)
@@ -435,8 +479,8 @@ local function buildGuardCorridor(parent: Instance)
 		{
 			plusZ = { fullOpen = true },
 			minusZ = { width = 10, height = 11, offset = 0 },
-			minusX = { width = 5.0, height = 9.0, offset = 27.5 },
-			plusX = { width = 5.0, height = 9.0, offset = 27.5 },
+			minusX = { width = 5.0, height = 9.0, offset = 27.0 },
+			plusX = { width = 5.0, height = 9.0, offset = 27.0 },
 		}
 	)
 
@@ -444,9 +488,9 @@ local function buildGuardCorridor(parent: Instance)
 	buildFlankingDetentionCell(
 		room,
 		"02",
-		Vector3.new(-14, 6, -23.5),
+		Vector3.new(-14, 7, -24.0),
 		"plusX",
-		CFrame.new(-8.5, 0, -23.5) * CFrame.Angles(0, -math.rad(90), 0),
+		CFrame.new(-8.5, 0, -24.0) * CFrame.Angles(0, -math.rad(90), 0),
 		"CellDoor_02",
 		-1,
 		false,
@@ -455,9 +499,9 @@ local function buildGuardCorridor(parent: Instance)
 	buildFlankingDetentionCell(
 		room,
 		"03",
-		Vector3.new(14, 6, -23.5),
+		Vector3.new(14, 7, -24.0),
 		"minusX",
-		CFrame.new(8.5, 0, -23.5) * CFrame.Angles(0, math.rad(90), 0),
+		CFrame.new(8.5, 0, -24.0) * CFrame.Angles(0, math.rad(90), 0),
 		"CellDoor_03",
 		1,
 		true,
@@ -538,7 +582,7 @@ local function buildGuardCorridor(parent: Instance)
 		Color3.fromRGB(255, 120, 110)
 	)
 
-	addCeilingLight(room, Vector3.new(0, 13.7, -23.5))
+	addCeilingLight(room, Vector3.new(0, 13.7, -24.0))
 	addCeilingLight(room, Vector3.new(0, 13.7, -34))
 	addCeilingLight(room, Vector3.new(0, 13.7, -58))
 	addCeilingLight(room, Vector3.new(0, 13.7, -76))
@@ -579,9 +623,12 @@ local function makeMovingPlatform(
 	gui.Parent = platform
 
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Position = UDim2.fromScale(0.5, 0.5)
+	label.Size = UDim2.fromOffset(size.X * 18, size.Z * 16)
+	label.Rotation = 90
 	label.BackgroundTransparency = 1
-	label.Text = if axis == "Y" then "▲  LIFT  ▼" else "◄  ►"
+	label.Text = if axis == "Y" then "▲\u{00A0}LIFT\u{00A0}▼" else "◄\u{00A0}\u{00A0}►"
 	label.TextColor3 = Color3.fromRGB(255, 245, 210)
 	label.TextScaled = true
 	label.Font = Enum.Font.GothamBlack
@@ -633,7 +680,7 @@ local function buildLaserRoom(parent: Instance)
 		Color3.fromRGB(58, 62, 70),
 		{
 			plusZ = { fullOpen = true },
-			minusZ = { width = 10, height = 11, offset = 0 },
+			minusZ = { fullOpen = true },
 		}
 	)
 
@@ -665,14 +712,17 @@ local function buildLaserRoom(parent: Instance)
 		parent = room,
 	})
 
+	local laserSignPos = Vector3.new(0, 12.0, -98)
+	local laserSignSize = Vector3.new(12, 1.8, 0.3)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"LASER ROOM — TIME YOUR CROSSING",
-		facePlusZ(Vector3.new(0, 12.0, -98)),
-		Vector3.new(12, 1.8, 0.3),
+		facePlusZ(laserSignPos),
+		laserSignSize,
 		Color3.fromRGB(52, 22, 24),
 		Color3.fromRGB(255, 110, 100)
 	)
+	addOverheadSignRig(room, "LaserRoomSignRig", laserSignPos, laserSignSize, 0, 16, 14)
 
 	-- Six staggered LaserEmitter mount pairs along left/right walls at jumpable heights
 	local laserConfigs = {
@@ -699,16 +749,6 @@ local function buildLaserRoom(parent: Instance)
 			[Tags.Attributes.Role] = "Start",
 			[Tags.Attributes.Chapter] = CHAPTER_NAME,
 		})
-		GrayboxPrimitives.MakePart({
-			name = `{pairId}_StartLens`,
-			position = Vector3.new(-6.75, cfg.y, cfg.z),
-			size = Vector3.new(0.2, 0.6, 0.6),
-			color = Color3.fromRGB(255, 65, 65),
-			material = Enum.Material.Neon,
-			canCollide = false,
-			castShadow = false,
-			parent = room,
-		})
 
 		local endMount = GrayboxPrimitives.MakePart({
 			name = `{pairId}_End`,
@@ -723,16 +763,6 @@ local function buildLaserRoom(parent: Instance)
 			[Tags.Attributes.PairId] = pairId,
 			[Tags.Attributes.Role] = "End",
 			[Tags.Attributes.Chapter] = CHAPTER_NAME,
-		})
-		GrayboxPrimitives.MakePart({
-			name = `{pairId}_EndLens`,
-			position = Vector3.new(6.75, cfg.y, cfg.z),
-			size = Vector3.new(0.2, 0.6, 0.6),
-			color = Color3.fromRGB(255, 65, 65),
-			material = Enum.Material.Neon,
-			canCollide = false,
-			castShadow = false,
-			parent = room,
 		})
 	end
 
@@ -761,26 +791,26 @@ local function buildSecurityCatwalk(parent: Instance)
 		Color3.fromRGB(54, 58, 68),
 		{
 			omitFloor = true,
-			plusZ = { fullOpen = true },
+			plusZ = { width = 10, height = 11, offset = 0 },
 			minusZ = { width = 10, height = 11, offset = 0 },
 		}
 	)
 
-	-- Entry ledge (Z: -177 to -167, top Y=0)
+	-- Entry ledge (Z: -177 to -166, top Y=0; inset X to avoid coplanar overlap with pit walls)
 	GrayboxPrimitives.MakePart({
 		name = "CatwalkStartLedge",
-		position = Vector3.new(0, -6, -172),
-		size = Vector3.new(28, 12, 10),
+		position = Vector3.new(0, -6, -171.5),
+		size = Vector3.new(26, 12, 11),
 		color = Color3.fromRGB(78, 82, 92),
 		material = Enum.Material.Concrete,
 		parent = room,
 	})
 
-	-- Exit ledge (Z: -263 to -253, top Y=0)
+	-- Exit ledge (Z: -263 to -253, top Y=0; inset X to avoid coplanar overlap with pit walls)
 	GrayboxPrimitives.MakePart({
 		name = "CatwalkEndLedge",
 		position = Vector3.new(0, -6, -258),
-		size = Vector3.new(28, 12, 10),
+		size = Vector3.new(26, 12, 10),
 		color = Color3.fromRGB(78, 82, 92),
 		material = Enum.Material.Concrete,
 		parent = room,
@@ -930,14 +960,17 @@ local function buildSecurityCatwalk(parent: Instance)
 		0
 	)
 
+	local catwalkSignPos = Vector3.new(0, 12.6, -177)
+	local catwalkSignSize = Vector3.new(14, 1.8, 0.3)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"SECURITY CATWALK — JUMP THE SWEEPERS!",
-		facePlusZ(Vector3.new(0, 12.6, -177)),
-		Vector3.new(14, 1.8, 0.3),
+		facePlusZ(catwalkSignPos),
+		catwalkSignSize,
 		Color3.fromRGB(28, 36, 56),
 		Color3.fromRGB(140, 225, 255)
 	)
+	addOverheadSignRig(room, "CatwalkSignRig", catwalkSignPos, catwalkSignSize, 0, 26, 18)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"MAINTENANCE ROOM AHEAD",
@@ -970,15 +1003,16 @@ local function buildMaintenanceRoom(parent: Instance)
 		Color3.fromRGB(78, 76, 70),
 		{
 			plusZ = { fullOpen = true },
-			minusZ = { width = 10, height = 11, offset = 0 },
+			minusZ = { fullOpen = true },
 		}
 	)
 
 	-- Shovel prop leaning against -X wall
+	local handleCFrame = CFrame.new(-10.2, 3.35, -275) * CFrame.Angles(0, 0, math.rad(14))
 	local shovelHandle = GrayboxPrimitives.MakePart({
 		name = "MaintenanceShovel",
-		cframe = CFrame.new(-9.6, 2.8, -275) * CFrame.Angles(0, 0, math.rad(-14)),
-		size = Vector3.new(0.45, 5.2, 0.45),
+		cframe = handleCFrame,
+		size = Vector3.new(0.45, 4.6, 0.45),
 		color = Color3.fromRGB(160, 114, 62),
 		material = Enum.Material.Wood,
 		canCollide = false,
@@ -992,8 +1026,8 @@ local function buildMaintenanceRoom(parent: Instance)
 
 	local shovelBlade = GrayboxPrimitives.MakePart({
 		name = "MaintenanceShovelBlade",
-		cframe = CFrame.new(-9.05, 0.75, -275) * CFrame.Angles(0, 0, math.rad(-14)),
-		size = Vector3.new(0.25, 1.8, 1.4),
+		cframe = handleCFrame * CFrame.new(0, -2.55, 0),
+		size = Vector3.new(0.22, 1.6, 1.4),
 		color = Color3.fromRGB(190, 200, 212),
 		material = Enum.Material.Metal,
 		canCollide = false,
@@ -1087,7 +1121,7 @@ local function buildSewerTunnel(parent: Instance)
 		Color3.fromRGB(58, 66, 60),
 		{
 			omitFloor = true,
-			plusZ = { fullOpen = true },
+			plusZ = { width = 10, height = 11, offset = 0 },
 			minusZ = { fullOpen = true },
 		}
 	)
@@ -1105,11 +1139,11 @@ local function buildSewerTunnel(parent: Instance)
 	addDoorSurfaceLabel(sewerGrate, "EXIT GRATE", Color3.fromRGB(235, 165, 45), true)
 	table.insert(trackedGates, sewerGrate)
 
-	-- Solid start ledge (Z: -298 to -287, top Y=0 down to basin bottom Y=-7)
+	-- Solid start ledge (Z: -298 to -286, top Y=0 down to basin bottom Y=-7)
 	GrayboxPrimitives.MakePart({
 		name = "SewerStartLedge",
-		position = Vector3.new(0, -3.5, -292.5),
-		size = Vector3.new(28, 7, 11),
+		position = Vector3.new(0, -3.5, -292),
+		size = Vector3.new(28, 7, 12),
 		color = Color3.fromRGB(74, 80, 72),
 		material = Enum.Material.Concrete,
 		parent = room,
@@ -1404,14 +1438,17 @@ local function buildSewerTunnel(parent: Instance)
 		Vector3.new(8, 0.2, 6)
 	)
 
+	local sewerSignPos = Vector3.new(0, 12.2, -298)
+	local sewerSignSize = Vector3.new(13, 1.8, 0.3)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"TOXIC SEWAGE — HOP THE DEBRIS",
-		facePlusZ(Vector3.new(0, 12.2, -298)),
-		Vector3.new(13, 1.8, 0.3),
+		facePlusZ(sewerSignPos),
+		sewerSignSize,
 		Color3.fromRGB(24, 48, 24),
 		Color3.fromRGB(140, 255, 110)
 	)
+	addOverheadSignRig(room, "SewerSignRig", sewerSignPos, sewerSignSize, 0, 26, 18)
 
 	GrayboxPrimitives.MakeSign(
 		room,
@@ -1638,8 +1675,8 @@ local function buildRatArenaAndExit(parent: Instance)
 	GrayboxPrimitives.MakeSign(
 		arena,
 		"BIG KIM PLUSHIE",
-		facePlusZ(Vector3.new(pedestalPos.X, 7.6, pedestalPos.Z)),
-		Vector3.new(6.8, 1.3, 0.25),
+		facePlusZ(Vector3.new(pedestalPos.X, 2.1, pedestalPos.Z + 1.48)),
+		Vector3.new(2.6, 1.1, 0.16),
 		Color3.fromRGB(58, 42, 18),
 		Color3.fromRGB(255, 228, 96)
 	)
@@ -1714,6 +1751,16 @@ local function buildRatArenaAndExit(parent: Instance)
 		}
 	)
 
+	-- Seal upper sky gap above RatArena ceiling (Y: 19..29) at Z = -552.5
+	GrayboxPrimitives.MakePart({
+		name = "Wall_PlusZ_UpperBulkhead",
+		position = Vector3.new(0, 24, -552.5),
+		size = Vector3.new(22, 10, 1),
+		color = Color3.fromRGB(84, 102, 88),
+		material = Enum.Material.Concrete,
+		parent = exitShaft,
+	})
+
 	GrayboxPrimitives.MakeNarrativeZone(
 		exitShaft,
 		"EscapeShaft",
@@ -1722,12 +1769,14 @@ local function buildRatArenaAndExit(parent: Instance)
 		Vector3.new(18, 10, 10)
 	)
 
-	-- Ascending stepped maintenance climb from Y=0 up to the lift
+	local supportMetalColor = Color3.fromRGB(54, 62, 58)
+
+	-- Ascending stepped maintenance climb from Y=0 up to the lift with steel supports
 	local climbSteps = {
-		{ x = -4.0, y = 1.5, z = -566, w = 7.5, l = 6.0 },
-		{ x = 4.0, y = 3.5, z = -576, w = 7.5, l = 6.0 },
-		{ x = -4.0, y = 5.5, z = -586, w = 7.5, l = 6.0 },
-		{ x = 0.0, y = 7.5, z = -596, w = 8.5, l = 6.0 },
+		{ x = -4.0, y = 1.5, z = -566, w = 7.5, l = 6.0, wallSign = -1 },
+		{ x = 4.0, y = 3.5, z = -576, w = 7.5, l = 6.0, wallSign = 1 },
+		{ x = -4.0, y = 5.5, z = -586, w = 7.5, l = 6.0, wallSign = -1 },
+		{ x = 0.0, y = 7.5, z = -596, w = 8.5, l = 6.0, wallSign = 0 },
 	}
 	for i, step in climbSteps do
 		GrayboxPrimitives.MakePart({
@@ -1738,6 +1787,95 @@ local function buildRatArenaAndExit(parent: Instance)
 			material = Enum.Material.DiamondPlate,
 			parent = exitShaft,
 		})
+
+		local legHeight = step.y - 0.5
+		if step.wallSign ~= 0 then
+			for _, xSign in { -1, 1 } do
+				GrayboxPrimitives.MakePart({
+					name = `EscapeStep_{i}_Support_{if xSign < 0 then "L" else "R"}`,
+					position = Vector3.new(
+						step.x + xSign * (step.w * 0.34),
+						legHeight * 0.5,
+						step.z
+					),
+					size = Vector3.new(0.6, legHeight, 0.6),
+					color = supportMetalColor,
+					material = Enum.Material.Metal,
+					canCollide = false,
+					parent = exitShaft,
+				})
+			end
+			local bracketX = step.wallSign * 8.875
+			for _, zSign in { -1, 1 } do
+				GrayboxPrimitives.MakePart({
+					name = `EscapeStep_{i}_WallBracket_{if zSign < 0 then "B" else "F"}`,
+					position = Vector3.new(bracketX, step.y - 0.25, step.z + zSign * 2.0),
+					size = Vector3.new(2.25, 0.5, 0.7),
+					color = supportMetalColor,
+					material = Enum.Material.Metal,
+					canCollide = false,
+					parent = exitShaft,
+				})
+			end
+		else
+			for _, xSign in { -1, 1 } do
+				for _, zSign in { -1, 1 } do
+					GrayboxPrimitives.MakePart({
+						name = `EscapeStep_{i}_Leg_{if xSign < 0 then "L" else "R"}_{if zSign
+								< 0
+							then "B"
+							else "F"}`,
+						position = Vector3.new(
+							step.x + xSign * 3.5,
+							legHeight * 0.5,
+							step.z + zSign * 2.3
+						),
+						size = Vector3.new(0.6, legHeight, 0.6),
+						color = supportMetalColor,
+						material = Enum.Material.Metal,
+						canCollide = false,
+						parent = exitShaft,
+					})
+				end
+			end
+			for _, zSign in { -1, 1 } do
+				GrayboxPrimitives.MakePart({
+					name = `EscapeStep_{i}_TieBeam_{if zSign < 0 then "B" else "F"}`,
+					position = Vector3.new(step.x, 3.5, step.z + zSign * 2.3),
+					size = Vector3.new(7.0, 0.45, 0.45),
+					color = supportMetalColor,
+					material = Enum.Material.Metal,
+					canCollide = false,
+					parent = exitShaft,
+				})
+			end
+		end
+	end
+
+	-- Vertical guide rails & wall tie-bars for EscapeShaftLift
+	local liftRailColor = Color3.fromRGB(52, 60, 56)
+	for _, xSign in { -1, 1 } do
+		local sideLabel = if xSign < 0 then "Left" else "Right"
+		GrayboxPrimitives.MakePart({
+			name = `EscapeLiftRail_{sideLabel}`,
+			position = Vector3.new(xSign * 4.55, 14, -607),
+			size = Vector3.new(0.6, 28, 0.7),
+			color = liftRailColor,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			parent = exitShaft,
+		})
+		for _, tieY in { 6, 14, 22 } do
+			GrayboxPrimitives.MakePart({
+				name = `EscapeLiftTieBar_{sideLabel}_{tieY}`,
+				position = Vector3.new(xSign * 7.425, tieY, -607),
+				size = Vector3.new(5.15, 0.45, 0.5),
+				color = liftRailColor,
+				material = Enum.Material.Metal,
+				canCollide = false,
+				parent = exitShaft,
+			})
+		end
 	end
 
 	-- Vertical maintenance lift riding from Y=7.5 up to Y=14.5
@@ -1753,15 +1891,37 @@ local function buildRatArenaAndExit(parent: Instance)
 		0
 	)
 
-	-- Elevated surface exit catwalk (Z: -635 to -613, Y=14)
+	-- Elevated surface exit catwalk widened to span full 20-stud shaft width (Z: -635 to -613, Y=14)
 	GrayboxPrimitives.MakePart({
 		name = "SurfaceExitCatwalk",
 		position = Vector3.new(0, 14.0, -624),
-		size = Vector3.new(18, 1.2, 22),
+		size = Vector3.new(20, 1.2, 22),
 		color = Color3.fromRGB(108, 128, 112),
 		material = Enum.Material.Concrete,
 		parent = exitShaft,
 	})
+	for i, beamZ in { -614.5, -624, -633.5 } do
+		GrayboxPrimitives.MakePart({
+			name = `SurfaceCatwalkBeam_{i}`,
+			position = Vector3.new(0, 13.0, beamZ),
+			size = Vector3.new(20, 0.8, 0.7),
+			color = supportMetalColor,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			parent = exitShaft,
+		})
+	end
+	for _, xSign in { -1, 1 } do
+		GrayboxPrimitives.MakePart({
+			name = `SurfaceCatwalkColumn_{if xSign < 0 then "L" else "R"}`,
+			position = Vector3.new(xSign * 9.2, 6.7, -614.5),
+			size = Vector3.new(0.8, 13.4, 0.8),
+			color = supportMetalColor,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			parent = exitShaft,
+		})
+	end
 
 	local sewerExit = GrayboxPrimitives.MakePart({
 		name = "SewerExit",
@@ -1778,14 +1938,17 @@ local function buildRatArenaAndExit(parent: Instance)
 		[Tags.Attributes.Chapter] = CHAPTER_NAME,
 	})
 
+	local climbSignPos = Vector3.new(0, 15.8, -562)
+	local climbSignSize = Vector3.new(12, 2.0, 0.3)
 	GrayboxPrimitives.MakeSign(
 		exitShaft,
 		"CLIMB TO THE SURFACE!",
-		facePlusZ(Vector3.new(0, 12.2, -562)),
-		Vector3.new(12, 2.0, 0.3),
+		facePlusZ(climbSignPos),
+		climbSignSize,
 		Color3.fromRGB(22, 92, 48),
 		Color3.fromRGB(235, 255, 235)
 	)
+	addOverheadSignRig(exitShaft, "ClimbSignRig", climbSignPos, climbSignSize, 0, 20, 28)
 	GrayboxPrimitives.MakeSign(
 		exitShaft,
 		"SURFACE EXIT",

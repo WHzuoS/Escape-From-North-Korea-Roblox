@@ -318,12 +318,18 @@ function GrayboxPrimitives.MakeCheckpointPad(
 		name = `Checkpoint_{checkpointId}`,
 		position = position,
 		size = padSize,
-		color = Color3.fromRGB(48, 180, 120),
-		material = Enum.Material.Neon,
-		transparency = 0.2,
+		color = Color3.fromRGB(46, 182, 122),
+		material = Enum.Material.SmoothPlastic,
+		transparency = 0,
 		canCollide = true,
 		parent = parent,
 	})
+
+	local padLight = Instance.new("PointLight")
+	padLight.Brightness = 0.45
+	padLight.Range = 8
+	padLight.Color = Color3.fromRGB(75, 220, 150)
+	padLight.Parent = pad
 
 	GrayboxPrimitives.TagInstance(pad, Tags.Names.Checkpoint, {
 		[Tags.Attributes.Id] = checkpointId,

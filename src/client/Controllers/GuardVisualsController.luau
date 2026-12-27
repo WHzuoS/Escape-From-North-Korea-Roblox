@@ -84,18 +84,32 @@ local function clearGuardRefs()
 	guardRefs = nil
 end
 
-local function collectNamedParts(parent: Instance?, names: { string }): { BasePart }
-	local parts: { BasePart } = {}
-	if parent == nil then
-		return parts
+local function collectConeParts(
+	coneModel: Instance?
+): ({ BasePart }, { BasePart }, { BasePart }, { BasePart })
+	local mainParts: { BasePart } = {}
+	local edgeParts: { BasePart } = {}
+	local chevronParts: { BasePart } = {}
+	local pulseParts: { BasePart } = {}
+	if coneModel == nil then
+		return mainParts, edgeParts, chevronParts, pulseParts
 	end
-	for _, name in names do
-		local found = parent:FindFirstChild(name)
-		if found ~= nil and found:IsA("BasePart") then
-			table.insert(parts, found)
+	for _, child in coneModel:GetChildren() do
+		if not child:IsA("BasePart") then
+			continue
+		end
+		local name = child.Name
+		if string.sub(name, 1, 10) == "ConeSlice_" or name == "ConeLeft" or name == "ConeRight" then
+			table.insert(mainParts, child)
+		elseif string.sub(name, 1, 8) == "ConeEdge" then
+			table.insert(edgeParts, child)
+		elseif string.sub(name, 1, 11) == "ConeChevron" then
+			table.insert(chevronParts, child)
+		elseif string.sub(name, 1, 9) == "ConePulse" then
+			table.insert(pulseParts, child)
 		end
 	end
-	return parts
+	return mainParts, edgeParts, chevronParts, pulseParts
 end
 
 local function bindGuardModel(model: Model): GuardRefs
@@ -160,6 +174,8 @@ local function bindGuardModel(model: Model): GuardRefs
 	end
 
 	local coneModel = model:FindFirstChild("VisionCone")
+	local coneMainParts, coneEdgeParts, coneChevronParts, conePulseParts =
+		collectConeParts(coneModel)
 	local refs: GuardRefs = {
 		model = model,
 		billboard = billboard,
@@ -171,13 +187,10 @@ local function bindGuardModel(model: Model): GuardRefs
 		stateLabel = stateLabel,
 		spotLight = spotLight,
 		flashlightLens = flashlightLens,
-		coneMainParts = collectNamedParts(coneModel, { "ConeLeft", "ConeRight" }),
-		coneEdgeParts = collectNamedParts(
-			coneModel,
-			{ "ConeEdgeLeft", "ConeEdgeRight", "ConeEdgeFront" }
-		),
-		coneChevronParts = collectNamedParts(coneModel, { "ConeChevronLeft", "ConeChevronRight" }),
-		conePulseParts = collectNamedParts(coneModel, { "ConePulseLeft", "ConePulseRight" }),
+		coneMainParts = coneMainParts,
+		coneEdgeParts = coneEdgeParts,
+		coneChevronParts = coneChevronParts,
+		conePulseParts = conePulseParts,
 	}
 
 	destroyingConn = model.Destroying:Connect(function()
