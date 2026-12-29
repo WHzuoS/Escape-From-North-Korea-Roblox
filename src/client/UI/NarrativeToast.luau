@@ -11,8 +11,12 @@ local NarrativeToast = {}
 local CONTAINER_NAME = "NarrativeToast"
 local DEFAULT_DURATION = 4.5
 local MAX_QUEUE_SIZE = 6
-local REST_POSITION = UDim2.fromScale(0.5, 0.098)
-local HIDDEN_POSITION = UDim2.fromScale(0.5, 0.068)
+local BASE_REST_POSITION = UDim2.fromScale(0.5, 0.96)
+local BASE_HIDDEN_POSITION = UDim2.fromScale(0.5, 1.04)
+local COUNTDOWN_REST_POSITION = UDim2.fromScale(0.5, 0.96)
+local COUNTDOWN_HIDDEN_POSITION = UDim2.fromScale(0.5, 1.04)
+local restPosition = BASE_REST_POSITION
+local hiddenPosition = BASE_HIDDEN_POSITION
 local DEFAULT_ACCENT = Color3.fromRGB(96, 165, 250)
 local BG_COLOR = Color3.fromRGB(18, 22, 32)
 local TEXT_COLOR = Color3.fromRGB(245, 248, 255)
@@ -31,7 +35,7 @@ local ICON_GLYPHS: { [string]: string } = {
 	flashlight = "◈",
 	hazard = "▲",
 	debris = "◆",
-	timer = "◷",
+	timer = "!",
 	keycard = "■",
 	star = "★",
 	diamond = "◆",
@@ -186,14 +190,14 @@ local function showNext()
 		messageLabel.Text = bodyText
 	end
 
-	frame.Position = HIDDEN_POSITION
+	frame.Position = hiddenPosition
 	frame.Visible = true
 	setCardTransparency(1)
 
 	local slideIn = TweenService:Create(
 		frame,
 		TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Position = REST_POSITION, BackgroundTransparency = 0.12 }
+		{ Position = restPosition, BackgroundTransparency = 0.12 }
 	)
 	table.insert(activeTweens, slideIn)
 	slideIn:Play()
@@ -241,7 +245,7 @@ local function showNext()
 
 		local outInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		local slideOut = TweenService:Create(rootFrame, outInfo, {
-			Position = HIDDEN_POSITION,
+			Position = hiddenPosition,
 			BackgroundTransparency = 1,
 		})
 		table.insert(activeTweens, slideOut)
@@ -300,9 +304,9 @@ function NarrativeToast.Create(parent: ScreenGui): Frame
 
 	local frame = Instance.new("Frame")
 	frame.Name = CONTAINER_NAME
-	frame.AnchorPoint = Vector2.new(0.5, 0)
-	frame.Position = HIDDEN_POSITION
-	frame.Size = UDim2.fromScale(0.54, 0.105)
+	frame.AnchorPoint = Vector2.new(0.5, 1)
+	frame.Position = hiddenPosition
+	frame.Size = UDim2.fromScale(0.46, 0.085)
 	frame.BackgroundColor3 = BG_COLOR
 	frame.BackgroundTransparency = 0.12
 	frame.BorderSizePixel = 0
@@ -312,8 +316,8 @@ function NarrativeToast.Create(parent: ScreenGui): Frame
 	frame.ZIndex = 4
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(240, 54)
-	sizeConstraint.MaxSize = Vector2.new(600, 96)
+	sizeConstraint.MinSize = Vector2.new(220, 48)
+	sizeConstraint.MaxSize = Vector2.new(520, 74)
 	sizeConstraint.Parent = frame
 
 	local corner = Instance.new("UICorner")
@@ -481,7 +485,23 @@ function NarrativeToast.Clear()
 	isShowing = false
 	if rootFrame ~= nil then
 		rootFrame.Visible = false
-		rootFrame.Position = HIDDEN_POSITION
+		rootFrame.Position = hiddenPosition
+	end
+end
+
+function NarrativeToast.SetCountdownActive(active: boolean)
+	restPosition = if active then COUNTDOWN_REST_POSITION else BASE_REST_POSITION
+	hiddenPosition = if active then COUNTDOWN_HIDDEN_POSITION else BASE_HIDDEN_POSITION
+	if rootFrame ~= nil then
+		if isShowing then
+			TweenService:Create(
+				rootFrame,
+				TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Position = restPosition }
+			):Play()
+		else
+			rootFrame.Position = hiddenPosition
+		end
 	end
 end
 

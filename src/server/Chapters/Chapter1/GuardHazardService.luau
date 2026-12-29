@@ -24,10 +24,52 @@ type PartOffset = {
 }
 
 type GuardPayload = {
+	guardId: string,
 	state: Types.GuardState,
 	position: Vector3,
 	targetUserId: number?,
 	telegraphSeconds: number?,
+}
+
+type GuardInstance = {
+	guardId: string,
+	modelName: string,
+	patrolMode: GuardNavigation.PatrolMode,
+	boundsPart: BasePart,
+	minX: number,
+	maxX: number,
+	minZ: number,
+	maxZ: number,
+	minY: number,
+	maxY: number,
+	centerX: number,
+	floorY: number,
+	obstacles: { GuardNavigation.ObstacleBox },
+	waypoints: { Vector3 },
+
+	model: Model?,
+	root: BasePart?,
+	alertBillboard: BillboardGui?,
+	alertStateLabel: TextLabel?,
+	alertExclamationLabel: TextLabel?,
+	alertBadgeFrame: Frame?,
+	spotLight: SpotLight?,
+	flashlightLens: BasePart?,
+	partOffsets: { PartOffset },
+
+	state: Types.GuardState,
+	pos: Vector3,
+	forward: Vector3,
+	currentWaypointIndex: number,
+	patrolDirection: number,
+	turnPauseTimer: number,
+	alertTimer: number,
+	stridePhase: number,
+	isMoving: boolean,
+	currentTarget: Player?,
+	chaseLostLosTimer: number,
+	stallTimer: number,
+	lastProgressPos: Vector3,
 }
 
 local GuardHazardService = {
@@ -35,11 +77,13 @@ local GuardHazardService = {
 }
 
 local CHAPTER_NAME = ChapterConfig.Chapters.Chapter1
-local GUARD_MODEL_NAME = "CorridorGuard"
+local DEFAULT_GUARD_ID = "CorridorGuard"
 local ROOT_HEIGHT = 3.0
 local WALL_PADDING = 1.5
 local CAPTURE_DISTANCE = 3.5
 local CAPTURE_MAX_VERTICAL_DIFF = 6.0
+local VISION_MAX_VERTICAL_DIFF = 7.0
+local BOUNDS_VERTICAL_TOLERANCE = 0.5
 local CAPTURE_DEBOUNCE_SECONDS = ChapterConfig.RespawnFreezeSeconds
 	+ ChapterConfig.RespawnInvulnerabilitySeconds
 local WAYPOINT_REACH_EPSILON = 0.5
@@ -48,13 +92,14 @@ local TURN_LERP_SPEED = 10.0
 local RETURN_SPEED_MULTIPLIER = 1.15
 local STRIDE_FREQUENCY = 8.0
 local STRIDE_ANGLE_RAD = math.rad(28)
-local CONE_THICKNESS = 0.06
-local CONE_EDGE_THICKNESS = 0.22
-local CONE_CHEVRON_THICKNESS = 0.34
-local CONE_SLICE_COUNT = 14
-local CONE_WALL_INSET = 0.15
+local GUARD_ACTIVE_HORIZ_DIST = 150
+local GUARD_ACTIVE_VERT_DIST = 65
 local GUARD_OBSTACLE_RADIUS = 1.85
 local DETOUR_MARGIN = 2.25
+local CHASE_LOST_LOS_TIMEOUT = 4.0
+local CHASE_STALL_TIMEOUT = 1.5
+local RETURN_STALL_TIMEOUT = 2.5
+local STALL_MIN_PROGRESS = 0.5
 
 local STATE_COLORS = {
 	Patrol = Color3.fromRGB(255, 224, 130),
@@ -68,46 +113,8 @@ local heartbeatConn: RBXScriptConnection? = nil
 local runResetConn: RunStateService.Connection? = nil
 local playerRemovingConn: RBXScriptConnection? = nil
 
-local corridorBoundsPart: BasePart? = nil
-local corridorMinX = -8
-local corridorMaxX = 8
-local corridorMinZ = -85
-local corridorMaxZ = -17
-local corridorCenterX = 0
-local corridorObstacles: { GuardNavigation.ObstacleBox } = {}
-local floorY = 0
-local patrolWaypoints: { Vector3 } = {}
-
-local guardModel: Model? = nil
-local guardRoot: BasePart? = nil
-local alertBillboard: BillboardGui? = nil
-local alertStateLabel: TextLabel? = nil
-local alertExclamationLabel: TextLabel? = nil
-local alertBadgeFrame: Frame? = nil
-local spotLight: SpotLight? = nil
-local flashlightLens: BasePart? = nil
-local coneMainParts: { BasePart } = {}
-local coneEdgeParts: { BasePart } = {}
-local coneChevronParts: { BasePart } = {}
-local conePulseParts: { BasePart } = {}
-local coneSliceParts: { WedgePart } = {}
-local coneEdgeLeftPart: BasePart? = nil
-local coneEdgeRightPart: BasePart? = nil
-local coneEdgeFrontParts: { BasePart } = {}
-local coneChevronLeftPart: BasePart? = nil
-local coneChevronRightPart: BasePart? = nil
-local partOffsets: { PartOffset } = {}
-
-local guardState: Types.GuardState = "Patrol"
-local guardPos = Vector3.zero
-local guardForward = Vector3.new(0, 0, -1)
-local currentWaypointIndex = 1
-local patrolDirection = 1
-local turnPauseTimer = 0
-local alertTimer = 0
-local stridePhase = 0
-local isMoving = false
-local currentTarget: Player? = nil
+local guardsById: { [string]: GuardInstance } = {}
+local guardOrder: { GuardInstance } = {}
 local captureDebounceUntil: { [number]: number } = {}
 
 local raycastParams = RaycastParams.new()
@@ -125,6 +132,29 @@ local function flatUnit(v: Vector3, fallback: Vector3): Vector3
 		return fallback
 	end
 	return h / mag
+end
+
+local function resolveGuardId(inst: Instance): string
+	local attr = inst:GetAttribute(Tags.Attributes.GuardId)
+	if type(attr) == "string" and attr ~= "" then
+		return attr
+	end
+	return DEFAULT_GUARD_ID
+end
+
+local function resolvePatrolMode(inst: Instance): GuardNavigation.PatrolMode
+	local modeAttr = inst:GetAttribute(Tags.Attributes.Mode)
+	if modeAttr == "Loop" then
+		return "Loop"
+	end
+	return "PingPong"
+end
+
+local function resolveModelName(guardId: string): string
+	if guardId == DEFAULT_GUARD_ID then
+		return DEFAULT_GUARD_ID
+	end
+	return `PrisonGuard_{guardId}`
 end
 
 local function makeGuardPart(
@@ -155,75 +185,122 @@ local function makeGuardPart(
 	return part
 end
 
-local function makeGuardWedge(
-	name: string,
-	size: Vector3,
-	color: Color3,
-	material: Enum.Material,
-	parent: Instance,
-	transparency: number
-): WedgePart
-	local wedge = Instance.new("WedgePart")
-	wedge.Name = name
-	wedge.Size = size
-	wedge.Color = color
-	wedge.Material = material
-	wedge.Transparency = transparency
-	wedge.Anchored = true
-	wedge.CanCollide = false
-	wedge.CanTouch = false
-	wedge.CanQuery = false
-	wedge.CastShadow = false
-	wedge.TopSurface = Enum.SurfaceType.Smooth
-	wedge.BottomSurface = Enum.SurfaceType.Smooth
-	wedge.Parent = parent
-	return wedge
-end
-
-local function registerOffset(part: BasePart, offset: CFrame, kind: string?)
-	table.insert(partOffsets, {
+local function registerOffset(guard: GuardInstance, part: BasePart, offset: CFrame, kind: string?)
+	table.insert(guard.partOffsets, {
 		part = part,
 		offset = offset,
 		kind = kind,
 	})
 end
 
-local function makeFlatBarOffset(startPos: Vector3, endPos: Vector3): (CFrame, number)
-	local mid = (startPos + endPos) * 0.5
-	local diff = endPos - startPos
-	local len = diff.Magnitude
-	local dir = diff / math.max(len, 1e-4)
-	-- Align local -Z axis with dir and local +Y with world up so bar lies flat on floor.
-	return CFrame.lookAt(mid, mid + dir, Vector3.new(0, 1, 0)), len
+local function clearGuardModel(guard: GuardInstance)
+	if guard.model ~= nil then
+		guard.model:Destroy()
+		guard.model = nil
+	end
+	local stale = Workspace:FindFirstChild(guard.modelName)
+	if stale ~= nil then
+		stale:Destroy()
+	end
+	guard.root = nil
+	guard.alertBillboard = nil
+	guard.alertStateLabel = nil
+	guard.alertExclamationLabel = nil
+	guard.alertBadgeFrame = nil
+	guard.spotLight = nil
+	guard.flashlightLens = nil
+	table.clear(guard.partOffsets)
 end
 
-local function refreshLevelReferences(): boolean
-	corridorBoundsPart = nil
-	table.clear(corridorObstacles)
-	table.clear(patrolWaypoints)
+local function clearAllGuards()
+	for _, guard in guardOrder do
+		clearGuardModel(guard)
+	end
+	table.clear(guardsById)
+	table.clear(guardOrder)
+end
 
-	for _, inst in CollectionService:GetTagged(Tags.Names.GuardCorridorBounds) do
+local function addObstacleFromPart(
+	part: BasePart,
+	seen: { [Instance]: boolean },
+	out: { GuardNavigation.VerticalObstacleBox }
+)
+	if seen[part] or not part.CanCollide then
+		return
+	end
+	seen[part] = true
+	local half = part.Size * 0.5
+	table.insert(out, {
+		minX = part.Position.X - half.X,
+		maxX = part.Position.X + half.X,
+		minZ = part.Position.Z - half.Z,
+		maxZ = part.Position.Z + half.Z,
+		minY = part.Position.Y - half.Y,
+		maxY = part.Position.Y + half.Y,
+	})
+end
+
+local function collectGlobalObstacles(): { GuardNavigation.VerticalObstacleBox }
+	local list: { GuardNavigation.VerticalObstacleBox } = {}
+	local seen: { [Instance]: boolean } = {}
+
+	for _, inst in CollectionService:GetTagged(Tags.Names.GuardObstacle) do
+		local chapterAttr = inst:GetAttribute(Tags.Attributes.Chapter)
+		if chapterAttr ~= nil and chapterAttr ~= CHAPTER_NAME then
+			continue
+		end
 		if inst:IsA("BasePart") then
-			local chapterAttr = inst:GetAttribute(Tags.Attributes.Chapter)
-			if chapterAttr == nil or chapterAttr == CHAPTER_NAME then
-				corridorBoundsPart = inst
-				break
+			addObstacleFromPart(inst, seen, list)
+		elseif inst:IsA("Model") then
+			for _, desc in inst:GetDescendants() do
+				if desc:IsA("BasePart") then
+					addObstacleFromPart(desc, seen, list)
+				end
 			end
 		end
 	end
 
-	local bounds = corridorBoundsPart
-	if bounds == nil then
-		return false
+	return list
+end
+
+local function collectObstaclesForGuard(
+	bounds: BasePart,
+	minX: number,
+	maxX: number,
+	minZ: number,
+	maxZ: number,
+	minY: number,
+	maxY: number,
+	globalObstacles: { GuardNavigation.VerticalObstacleBox }
+): { GuardNavigation.ObstacleBox }
+	local combined: { GuardNavigation.VerticalObstacleBox } = {}
+	local seenBoxes: { [string]: boolean } = {}
+
+	local function pushIfOverlaps(box: GuardNavigation.VerticalObstacleBox)
+		if box.maxX < minX or box.minX > maxX or box.maxZ < minZ or box.minZ > maxZ then
+			return
+		end
+		local key = string.format(
+			"%.2f,%.2f,%.2f,%.2f,%.2f,%.2f",
+			box.minX,
+			box.maxX,
+			box.minZ,
+			box.maxZ,
+			box.minY,
+			box.maxY
+		)
+		if seenBoxes[key] then
+			return
+		end
+		seenBoxes[key] = true
+		table.insert(combined, box)
 	end
 
-	floorY = bounds.Position.Y - bounds.Size.Y * 0.5
-	corridorMinX = bounds.Position.X - bounds.Size.X * 0.5
-	corridorMaxX = bounds.Position.X + bounds.Size.X * 0.5
-	corridorMinZ = bounds.Position.Z - bounds.Size.Z * 0.5
-	corridorMaxZ = bounds.Position.Z + bounds.Size.Z * 0.5
-	corridorCenterX = bounds.Position.X
+	for _, box in globalObstacles do
+		pushIfOverlaps(box)
+	end
 
+	-- Legacy CoverCrate_* compatibility inside bounds.Parent
 	local corridorParent = bounds.Parent
 	if corridorParent ~= nil then
 		for _, child in corridorParent:GetChildren() do
@@ -233,27 +310,58 @@ local function refreshLevelReferences(): boolean
 				and string.sub(child.Name, 1, 11) == "CoverCrate_"
 			then
 				local half = child.Size * 0.5
-				table.insert(corridorObstacles, {
+				pushIfOverlaps({
 					minX = child.Position.X - half.X,
 					maxX = child.Position.X + half.X,
 					minZ = child.Position.Z - half.Z,
 					maxZ = child.Position.Z + half.Z,
+					minY = child.Position.Y - half.Y,
+					maxY = child.Position.Y + half.Y,
 				})
 			end
 		end
 	end
 
+	return GuardNavigation.FilterObstaclesByVerticalBand(combined, minY, maxY)
+end
+
+local function refreshLevelReferences(): boolean
+	clearAllGuards()
+
+	local boundsById: { [string]: BasePart } = {}
+	local orderedIds: { string } = {}
+	for _, inst in CollectionService:GetTagged(Tags.Names.GuardCorridorBounds) do
+		if not inst:IsA("BasePart") then
+			continue
+		end
+		local chapterAttr = inst:GetAttribute(Tags.Attributes.Chapter)
+		if chapterAttr ~= nil and chapterAttr ~= CHAPTER_NAME then
+			continue
+		end
+		local guardId = resolveGuardId(inst)
+		if boundsById[guardId] == nil then
+			boundsById[guardId] = inst
+			table.insert(orderedIds, guardId)
+		end
+	end
+
+	if #orderedIds == 0 then
+		return false
+	end
+
+	table.sort(orderedIds)
+
 	type NodeEntry = {
 		order: number,
 		pos: Vector3,
 	}
-	local nodes: { NodeEntry } = {}
-
+	local nodesById: { [string]: { NodeEntry } } = {}
 	for _, inst in CollectionService:GetTagged(Tags.Names.GuardPatrolNode) do
 		local chapterAttr = inst:GetAttribute(Tags.Attributes.Chapter)
 		if chapterAttr ~= nil and chapterAttr ~= CHAPTER_NAME then
 			continue
 		end
+		local guardId = resolveGuardId(inst)
 		local orderAttr = inst:GetAttribute(Tags.Attributes.Order)
 		local order = if type(orderAttr) == "number" then orderAttr else math.huge
 		local pos: Vector3? = nil
@@ -263,96 +371,141 @@ local function refreshLevelReferences(): boolean
 			pos = inst:GetPivot().Position
 		end
 		if pos ~= nil then
-			table.insert(nodes, {
+			local list = nodesById[guardId]
+			if list == nil then
+				list = {}
+				nodesById[guardId] = list
+			end
+			table.insert(list, {
 				order = order,
-				pos = Vector3.new(pos.X, floorY + ROOT_HEIGHT, pos.Z),
+				pos = pos,
 			})
 		end
 	end
 
-	table.sort(nodes, function(a: NodeEntry, b: NodeEntry): boolean
-		return a.order < b.order
-	end)
+	local globalObstacles = collectGlobalObstacles()
 
-	for _, entry in nodes do
-		table.insert(patrolWaypoints, entry.pos)
+	for _, guardId in orderedIds do
+		local bounds = boundsById[guardId]
+		local rawNodes = nodesById[guardId]
+		if rawNodes == nil or #rawNodes == 0 then
+			continue
+		end
+
+		table.sort(rawNodes, function(a: NodeEntry, b: NodeEntry): boolean
+			return a.order < b.order
+		end)
+
+		local floorY = bounds.Position.Y - bounds.Size.Y * 0.5
+		local minY = floorY
+		local maxY = bounds.Position.Y + bounds.Size.Y * 0.5
+		local minX = bounds.Position.X - bounds.Size.X * 0.5
+		local maxX = bounds.Position.X + bounds.Size.X * 0.5
+		local minZ = bounds.Position.Z - bounds.Size.Z * 0.5
+		local maxZ = bounds.Position.Z + bounds.Size.Z * 0.5
+
+		local waypoints: { Vector3 } = {}
+		for _, entry in rawNodes do
+			table.insert(waypoints, Vector3.new(entry.pos.X, floorY + ROOT_HEIGHT, entry.pos.Z))
+		end
+
+		local obstacles =
+			collectObstaclesForGuard(bounds, minX, maxX, minZ, maxZ, minY, maxY, globalObstacles)
+
+		local startPos = waypoints[1]
+		local startForward = if #waypoints >= 2
+			then flatUnit(waypoints[2] - waypoints[1], Vector3.new(0, 0, -1))
+			else Vector3.new(0, 0, -1)
+
+		local guard: GuardInstance = {
+			guardId = guardId,
+			modelName = resolveModelName(guardId),
+			patrolMode = resolvePatrolMode(bounds),
+			boundsPart = bounds,
+			minX = minX,
+			maxX = maxX,
+			minZ = minZ,
+			maxZ = maxZ,
+			minY = minY,
+			maxY = maxY,
+			centerX = bounds.Position.X,
+			floorY = floorY,
+			obstacles = obstacles,
+			waypoints = waypoints,
+
+			model = nil,
+			root = nil,
+			alertBillboard = nil,
+			alertStateLabel = nil,
+			alertExclamationLabel = nil,
+			alertBadgeFrame = nil,
+			spotLight = nil,
+			flashlightLens = nil,
+			partOffsets = {},
+
+			state = "Patrol",
+			pos = startPos,
+			forward = startForward,
+			currentWaypointIndex = 1,
+			patrolDirection = 1,
+			turnPauseTimer = 0,
+			alertTimer = 0,
+			stridePhase = 0,
+			isMoving = false,
+			currentTarget = nil,
+			chaseLostLosTimer = 0,
+			stallTimer = 0,
+			lastProgressPos = startPos,
+		}
+
+		guardsById[guardId] = guard
+		table.insert(guardOrder, guard)
 	end
 
-	return #patrolWaypoints > 0
+	return #guardOrder > 0
 end
 
-local function applyServerVisualState(state: Types.GuardState)
+local function applyServerVisualState(guard: GuardInstance, state: Types.GuardState)
 	local color = STATE_COLORS[state] or STATE_COLORS.Patrol
 	local showAlert = (state == "Alert" or state == "Chase")
 
-	if guardModel ~= nil then
-		guardModel:SetAttribute("GuardState", state)
+	if guard.model ~= nil then
+		guard.model:SetAttribute("GuardState", state)
 	end
 
-	if alertBillboard ~= nil then
-		alertBillboard.Enabled = showAlert
+	if guard.alertBillboard ~= nil then
+		guard.alertBillboard.Enabled = showAlert
 	end
-	if alertStateLabel ~= nil then
-		alertStateLabel.Text = if state == "Chase" then "CHASE" else "ALERT"
+	if guard.alertStateLabel ~= nil then
+		guard.alertStateLabel.Text = if state == "Chase" then "CHASE" else "ALERT"
 	end
-	if alertExclamationLabel ~= nil then
-		alertExclamationLabel.Text = if state == "Chase" then "!!" else "!"
+	if guard.alertExclamationLabel ~= nil then
+		guard.alertExclamationLabel.Text = if state == "Chase" then "!!" else "!"
 	end
-	if alertBadgeFrame ~= nil then
-		alertBadgeFrame.BackgroundColor3 = if state == "Chase"
+	if guard.alertBadgeFrame ~= nil then
+		guard.alertBadgeFrame.BackgroundColor3 = if state == "Chase"
 			then Color3.fromRGB(239, 68, 68)
 			else Color3.fromRGB(251, 191, 36)
 	end
 
-	if flashlightLens ~= nil then
-		flashlightLens.Color = color
+	if guard.flashlightLens ~= nil then
+		guard.flashlightLens.Color = color
 	end
-	if spotLight ~= nil then
-		spotLight.Color = color
-		spotLight.Brightness = if state == "Chase" then 5.5 elseif state == "Alert" then 6.0 else 2.6
-	end
-
-	local mainTrans = if state == "Chase"
-		then 0.56
-		elseif state == "Alert" then 0.5
-		elseif state == "Return" then 0.82
-		else 0.78
-	for _, part in coneMainParts do
-		part.Color = color
-		part.Transparency = mainTrans
-	end
-
-	local edgeTrans = if state == "Chase"
-		then 0.12
-		elseif state == "Alert" then 0.25
-		elseif state == "Return" then 0.65
-		else 0.55
-	for _, part in coneEdgeParts do
-		part.Color = color
-		part.Transparency = edgeTrans
-	end
-
-	local chevronTrans = if state == "Chase"
-		then 0.1
-		elseif state == "Alert" then 0.35
-		elseif state == "Return" then 0.95
-		else 0.88
-	for _, part in coneChevronParts do
-		part.Color = if state == "Chase" then Color3.fromRGB(255, 255, 255) else color
-		part.Transparency = chevronTrans
-	end
-
-	local pulseTrans = if state == "Alert" then 0.6 elseif state == "Chase" then 0.7 else 1
-	for _, part in conePulseParts do
-		part.Color = color
-		part.Transparency = pulseTrans
+	if guard.spotLight ~= nil then
+		guard.spotLight.Color = color
+		guard.spotLight.Brightness = if state == "Chase"
+			then 5.5
+			elseif state == "Alert" then 6.0
+			else 2.6
 	end
 end
 
 local function buildExcludeList(): { Instance }
 	local excludes: { Instance } = {}
-	if guardModel ~= nil then
-		table.insert(excludes, guardModel)
+	for _, guard in guardOrder do
+		if guard.model ~= nil then
+			table.insert(excludes, guard.model)
+		end
 	end
 	for _, player in Players:GetPlayers() do
 		if player.Character ~= nil then
@@ -362,150 +515,47 @@ local function buildExcludeList(): { Instance }
 	return excludes
 end
 
-local function updateVisionConeGeometry()
-	if #coneSliceParts == 0 then
-		return
-	end
-
-	local range = ChapterConfig.GuardVisionRange
-	local halfAngleRad = math.rad(ChapterConfig.GuardVisionHalfAngleDegrees)
-	local sliceStepRad = (2 * halfAngleRad) / CONE_SLICE_COUNT
-
-	local forward = flatUnit(guardForward, Vector3.new(0, 0, -1))
-	local right = flatUnit(forward:Cross(Vector3.yAxis), Vector3.new(1, 0, 0))
-	local tipPos = Vector3.new(guardPos.X, floorY + 0.08, guardPos.Z)
-	local edgeY = floorY + 0.12
-	local edgeOrigin = Vector3.new(guardPos.X, edgeY, guardPos.Z)
-	local rayOrigin = Vector3.new(guardPos.X, floorY + 1.8, guardPos.Z)
-
-	raycastParams.FilterDescendantsInstances = buildExcludeList()
-
-	local rayDirs: { Vector3 } = table.create(CONE_SLICE_COUNT + 1)
-	local rayDists: { number } = table.create(CONE_SLICE_COUNT + 1)
-
-	for k = 0, CONE_SLICE_COUNT do
-		local angle = -halfAngleRad + k * sliceStepRad
-		local dir = flatUnit(forward * math.cos(angle) + right * math.sin(angle), forward)
-		local dist = GuardNavigation.RayDistanceToInteriorBounds(
-			rayOrigin.X,
-			rayOrigin.Z,
-			dir.X,
-			dir.Z,
-			range,
-			corridorMinX,
-			corridorMaxX,
-			corridorMinZ,
-			corridorMaxZ
-		)
-
-		for _, box in corridorObstacles do
-			local dBox = GuardNavigation.RayDistanceToAABB(
-				rayOrigin.X,
-				rayOrigin.Z,
-				dir.X,
-				dir.Z,
-				dist,
-				box.minX,
-				box.maxX,
-				box.minZ,
-				box.maxZ
-			)
-			if dBox < dist then
-				dist = dBox
-			end
+local function collectPlayerPositions(): { Vector3 }
+	local positions: { Vector3 } = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character == nil then
+			continue
 		end
-
-		if dist > 0.05 then
-			local hit = Workspace:Raycast(rayOrigin, dir * dist, raycastParams)
-			if hit ~= nil and hit.Distance < dist then
-				dist = hit.Distance
-			end
-		end
-
-		local trimmed = math.max(0.15, dist - CONE_WALL_INSET)
-		rayDirs[k + 1] = dir
-		rayDists[k + 1] = trimmed
-	end
-
-	for i = 1, CONE_SLICE_COUNT do
-		local slice = coneSliceParts[i]
-		local u = rayDirs[i]
-		local v = flatUnit(u:Cross(Vector3.yAxis), right)
-		local d = math.max(0.15, math.min(rayDists[i], rayDists[i + 1] * math.cos(sliceStepRad)))
-		local w = math.max(0.05, d * math.tan(sliceStepRad))
-		local center = tipPos + u * (d * 0.5) + v * (w * 0.5)
-		slice.Size = Vector3.new(CONE_THICKNESS, w, d)
-		slice.CFrame = CFrame.fromMatrix(center, Vector3.yAxis, v, u)
-	end
-
-	local leftTip = edgeOrigin + rayDirs[1] * rayDists[1]
-	local rightTip = edgeOrigin + rayDirs[CONE_SLICE_COUNT + 1] * rayDists[CONE_SLICE_COUNT + 1]
-
-	if coneEdgeLeftPart ~= nil then
-		local cf, len = makeFlatBarOffset(edgeOrigin, leftTip)
-		coneEdgeLeftPart.Size = Vector3.new(CONE_EDGE_THICKNESS, 0.07, math.max(0.05, len))
-		coneEdgeLeftPart.CFrame = cf
-	end
-	if coneEdgeRightPart ~= nil then
-		local cf, len = makeFlatBarOffset(edgeOrigin, rightTip)
-		coneEdgeRightPart.Size = Vector3.new(CONE_EDGE_THICKNESS, 0.07, math.max(0.05, len))
-		coneEdgeRightPart.CFrame = cf
-	end
-
-	for i = 1, CONE_SLICE_COUNT do
-		local frontEdge = coneEdgeFrontParts[i]
-		if frontEdge ~= nil then
-			local p0 = edgeOrigin + rayDirs[i] * rayDists[i]
-			local p1 = edgeOrigin + rayDirs[i + 1] * rayDists[i + 1]
-			local cf, len = makeFlatBarOffset(p0, p1)
-			frontEdge.Size = Vector3.new(CONE_EDGE_THICKNESS, 0.07, math.max(0.05, len))
-			frontEdge.CFrame = cf
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root ~= nil and root:IsA("BasePart") then
+			table.insert(positions, root.Position)
 		end
 	end
-
-	if coneChevronLeftPart ~= nil and coneChevronRightPart ~= nil then
-		local midIdx = math.floor(CONE_SLICE_COUNT * 0.5) + 1
-		local dCenter = rayDists[midIdx]
-		if dCenter < 4.5 then
-			local hiddenCF = CFrame.new(edgeOrigin)
-			coneChevronLeftPart.Size = Vector3.new(0.05, 0.05, 0.05)
-			coneChevronLeftPart.CFrame = hiddenCF
-			coneChevronRightPart.Size = Vector3.new(0.05, 0.05, 0.05)
-			coneChevronRightPart.CFrame = hiddenCF
-		else
-			local chevY = floorY + 0.14
-			local apexDist = math.min(range * 0.56, dCenter - 1.2)
-			local baseDist = math.max(1.2, apexDist - math.min(range * 0.2, dCenter * 0.28))
-			local wingHalf = math.min(3.6, dCenter * 0.25)
-			local chevApex = Vector3.new(guardPos.X, chevY, guardPos.Z) + forward * apexDist
-			local chevBase = Vector3.new(guardPos.X, chevY, guardPos.Z) + forward * baseDist
-			local chevLeft = chevBase - right * wingHalf
-			local chevRight = chevBase + right * wingHalf
-
-			local lCF, lLen = makeFlatBarOffset(chevLeft, chevApex)
-			coneChevronLeftPart.Size =
-				Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, math.max(0.05, lLen))
-			coneChevronLeftPart.CFrame = lCF
-
-			local rCF, rLen = makeFlatBarOffset(chevRight, chevApex)
-			coneChevronRightPart.Size =
-				Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, math.max(0.05, rLen))
-			coneChevronRightPart.CFrame = rCF
-		end
-	end
+	return positions
 end
 
-local function updateGuardTransforms()
-	local root = guardRoot
+local function hasPlayerNearGuard(guard: GuardInstance, playerPositions: { Vector3 }): boolean
+	for _, pos in playerPositions do
+		local dx = math.max(0, guard.minX - pos.X, pos.X - guard.maxX)
+		local dz = math.max(0, guard.minZ - pos.Z, pos.Z - guard.maxZ)
+		local dy = math.max(0, guard.minY - pos.Y, pos.Y - guard.maxY)
+		if
+			(dx * dx + dz * dz) <= (GUARD_ACTIVE_HORIZ_DIST * GUARD_ACTIVE_HORIZ_DIST)
+			and dy <= GUARD_ACTIVE_VERT_DIST
+		then
+			return true
+		end
+	end
+	return false
+end
+
+local function updateGuardTransforms(guard: GuardInstance)
+	local root = guard.root
 	if root == nil then
 		return
 	end
 
-	local rootCF = CFrame.lookAt(guardPos, guardPos + guardForward, Vector3.new(0, 1, 0))
+	local rootCF = CFrame.lookAt(guard.pos, guard.pos + guard.forward, Vector3.new(0, 1, 0))
 	root.CFrame = rootCF
 
-	local swing = if isMoving then math.sin(stridePhase) * STRIDE_ANGLE_RAD else 0
-	for _, entry in partOffsets do
+	local swing = if guard.isMoving then math.sin(guard.stridePhase) * STRIDE_ANGLE_RAD else 0
+	for _, entry in guard.partOffsets do
 		local cf: CFrame
 		if entry.kind == "leftLeg" then
 			cf = rootCF
@@ -527,11 +577,9 @@ local function updateGuardTransforms()
 		end
 		entry.part.CFrame = cf
 	end
-
-	updateVisionConeGeometry()
 end
 
-local function buildAlertBillboard(head: BasePart): BillboardGui
+local function buildAlertBillboard(guard: GuardInstance, head: BasePart): BillboardGui
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "AlertBillboard"
 	billboard.Adornee = head
@@ -621,134 +669,28 @@ local function buildAlertBillboard(head: BasePart): BillboardGui
 
 	billboard.Parent = head
 
-	alertBadgeFrame = badge
-	alertExclamationLabel = exclaim
-	alertStateLabel = stateLabel
+	guard.alertBadgeFrame = badge
+	guard.alertExclamationLabel = exclaim
+	guard.alertStateLabel = stateLabel
 
 	return billboard
 end
 
-local function buildVisionCone(model: Model)
-	local coneModel = Instance.new("Model")
-	coneModel.Name = "VisionCone"
-	coneModel.Parent = model
-
-	for i = 1, CONE_SLICE_COUNT do
-		local slice = makeGuardWedge(
-			`ConeSlice_{i}`,
-			Vector3.new(CONE_THICKNESS, 1, 1),
-			STATE_COLORS.Patrol,
-			Enum.Material.Neon,
-			coneModel,
-			0.78
-		)
-		table.insert(coneSliceParts, slice)
-		table.insert(coneMainParts, slice)
-	end
-
-	local leftEdge = makeGuardPart(
-		"ConeEdgeLeft",
-		Vector3.new(CONE_EDGE_THICKNESS, 0.07, 1),
-		STATE_COLORS.Patrol,
-		Enum.Material.Neon,
-		coneModel,
-		Enum.PartType.Block,
-		0.55,
-		false
-	)
-	coneEdgeLeftPart = leftEdge
-	table.insert(coneEdgeParts, leftEdge)
-
-	local rightEdge = makeGuardPart(
-		"ConeEdgeRight",
-		Vector3.new(CONE_EDGE_THICKNESS, 0.07, 1),
-		STATE_COLORS.Patrol,
-		Enum.Material.Neon,
-		coneModel,
-		Enum.PartType.Block,
-		0.55,
-		false
-	)
-	coneEdgeRightPart = rightEdge
-	table.insert(coneEdgeParts, rightEdge)
-
-	for i = 1, CONE_SLICE_COUNT do
-		local frontEdge = makeGuardPart(
-			`ConeEdgeFront_{i}`,
-			Vector3.new(CONE_EDGE_THICKNESS, 0.07, 1),
-			STATE_COLORS.Patrol,
-			Enum.Material.Neon,
-			coneModel,
-			Enum.PartType.Block,
-			0.55,
-			false
-		)
-		table.insert(coneEdgeFrontParts, frontEdge)
-		table.insert(coneEdgeParts, frontEdge)
-	end
-
-	local chevLeft = makeGuardPart(
-		"ConeChevronLeft",
-		Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, 1),
-		STATE_COLORS.Patrol,
-		Enum.Material.Neon,
-		coneModel,
-		Enum.PartType.Block,
-		0.88,
-		false
-	)
-	coneChevronLeftPart = chevLeft
-	table.insert(coneChevronParts, chevLeft)
-
-	local chevRight = makeGuardPart(
-		"ConeChevronRight",
-		Vector3.new(CONE_CHEVRON_THICKNESS, 0.09, 1),
-		STATE_COLORS.Patrol,
-		Enum.Material.Neon,
-		coneModel,
-		Enum.PartType.Block,
-		0.88,
-		false
-	)
-	coneChevronRightPart = chevRight
-	table.insert(coneChevronParts, chevRight)
-end
-
-local function clearGuardModel()
-	if guardModel ~= nil then
-		guardModel:Destroy()
-		guardModel = nil
-	end
-	local stale = Workspace:FindFirstChild(GUARD_MODEL_NAME)
-	if stale ~= nil then
-		stale:Destroy()
-	end
-	guardRoot = nil
-	alertBillboard = nil
-	alertStateLabel = nil
-	alertExclamationLabel = nil
-	alertBadgeFrame = nil
-	spotLight = nil
-	flashlightLens = nil
-	table.clear(coneMainParts)
-	table.clear(coneEdgeParts)
-	table.clear(coneChevronParts)
-	table.clear(conePulseParts)
-	table.clear(coneSliceParts)
-	coneEdgeLeftPart = nil
-	coneEdgeRightPart = nil
-	table.clear(coneEdgeFrontParts)
-	coneChevronLeftPart = nil
-	coneChevronRightPart = nil
-	table.clear(partOffsets)
-end
-
-local function spawnGuard()
-	clearGuardModel()
+local function spawnGuard(guard: GuardInstance)
+	clearGuardModel(guard)
 
 	local model = Instance.new("Model")
-	model.Name = GUARD_MODEL_NAME
-	model:SetAttribute("GuardState", guardState)
+	model.Name = guard.modelName
+	model:SetAttribute("GuardState", guard.state)
+	model:SetAttribute(Tags.Attributes.GuardId, guard.guardId)
+	model:SetAttribute(Tags.Attributes.Chapter, CHAPTER_NAME)
+	model:SetAttribute("GuardMinX", guard.minX)
+	model:SetAttribute("GuardMaxX", guard.maxX)
+	model:SetAttribute("GuardMinZ", guard.minZ)
+	model:SetAttribute("GuardMaxZ", guard.maxZ)
+	model:SetAttribute("GuardMinY", guard.minY)
+	model:SetAttribute("GuardMaxY", guard.maxY)
+	model:SetAttribute("GuardFloorY", guard.floorY)
 
 	local root = makeGuardPart(
 		"HumanoidRootPart",
@@ -768,10 +710,9 @@ local function spawnGuard()
 	local skinColor = Color3.fromRGB(224, 186, 152)
 	local brassColor = Color3.fromRGB(218, 178, 72)
 
-	-- Legs (animated hip stride)
 	local leftLeg =
 		makeGuardPart("LeftLeg", Vector3.new(0.8, 1.8, 0.9), gearColor, Enum.Material.Fabric, model)
-	registerOffset(leftLeg, CFrame.new(-0.5, -2.1, 0), "leftLeg")
+	registerOffset(guard, leftLeg, CFrame.new(-0.5, -2.1, 0), "leftLeg")
 
 	local rightLeg = makeGuardPart(
 		"RightLeg",
@@ -780,9 +721,8 @@ local function spawnGuard()
 		Enum.Material.Fabric,
 		model
 	)
-	registerOffset(rightLeg, CFrame.new(0.5, -2.1, 0), "rightLeg")
+	registerOffset(guard, rightLeg, CFrame.new(0.5, -2.1, 0), "rightLeg")
 
-	-- Torso & uniform accents
 	local torso = makeGuardPart(
 		"Torso",
 		Vector3.new(2.1, 2.2, 1.1),
@@ -790,7 +730,7 @@ local function spawnGuard()
 		Enum.Material.Fabric,
 		model
 	)
-	registerOffset(torso, CFrame.new(0, -0.1, 0), nil)
+	registerOffset(guard, torso, CFrame.new(0, -0.1, 0), nil)
 
 	local belt = makeGuardPart(
 		"Belt",
@@ -799,7 +739,7 @@ local function spawnGuard()
 		Enum.Material.SmoothPlastic,
 		model
 	)
-	registerOffset(belt, CFrame.new(0, -0.95, 0), nil)
+	registerOffset(guard, belt, CFrame.new(0, -0.95, 0), nil)
 
 	local badge = makeGuardPart(
 		"ChestBadge",
@@ -808,9 +748,8 @@ local function spawnGuard()
 		Enum.Material.Metal,
 		model
 	)
-	registerOffset(badge, CFrame.new(0.55, 0.4, -0.56), nil)
+	registerOffset(guard, badge, CFrame.new(0.55, 0.4, -0.56), nil)
 
-	-- Left arm (swinging)
 	local leftArm = makeGuardPart(
 		"LeftArm",
 		Vector3.new(0.7, 1.8, 0.7),
@@ -818,9 +757,8 @@ local function spawnGuard()
 		Enum.Material.Fabric,
 		model
 	)
-	registerOffset(leftArm, CFrame.new(-1.4, 0, 0), "leftArm")
+	registerOffset(guard, leftArm, CFrame.new(-1.4, 0, 0), "leftArm")
 
-	-- Right arm raised forward holding flashlight
 	local rightArm = makeGuardPart(
 		"RightArm",
 		Vector3.new(0.7, 0.7, 1.7),
@@ -828,9 +766,8 @@ local function spawnGuard()
 		Enum.Material.Fabric,
 		model
 	)
-	registerOffset(rightArm, CFrame.new(1.4, 0.35, -0.65), nil)
+	registerOffset(guard, rightArm, CFrame.new(1.4, 0.35, -0.65), nil)
 
-	-- Flashlight body + glowing lens + forward SpotLight
 	local flashlightBody = makeGuardPart(
 		"FlashlightBody",
 		Vector3.new(1.1, 0.42, 0.42),
@@ -840,6 +777,7 @@ local function spawnGuard()
 		Enum.PartType.Cylinder
 	)
 	registerOffset(
+		guard,
 		flashlightBody,
 		CFrame.new(1.4, 0.35, -1.65) * CFrame.Angles(0, math.rad(90), 0),
 		nil
@@ -855,8 +793,8 @@ local function spawnGuard()
 		0,
 		false
 	)
-	registerOffset(lens, CFrame.new(1.4, 0.35, -2.24), nil)
-	flashlightLens = lens
+	registerOffset(guard, lens, CFrame.new(1.4, 0.35, -2.24), nil)
+	guard.flashlightLens = lens
 
 	local light = Instance.new("SpotLight")
 	light.Name = "GuardSpotLight"
@@ -867,9 +805,8 @@ local function spawnGuard()
 	light.Color = STATE_COLORS.Patrol
 	light.Shadows = true
 	light.Parent = lens
-	spotLight = light
+	guard.spotLight = light
 
-	-- Head & peaked cap with visor pointing forward (-Z)
 	local head = makeGuardPart(
 		"Head",
 		Vector3.new(1.4, 1.4, 1.4),
@@ -877,7 +814,7 @@ local function spawnGuard()
 		Enum.Material.SmoothPlastic,
 		model
 	)
-	registerOffset(head, CFrame.new(0, 1.75, 0), nil)
+	registerOffset(guard, head, CFrame.new(0, 1.75, 0), nil)
 
 	local sunglasses = makeGuardPart(
 		"VisorEyes",
@@ -886,7 +823,7 @@ local function spawnGuard()
 		Enum.Material.SmoothPlastic,
 		model
 	)
-	registerOffset(sunglasses, CFrame.new(0, 1.85, -0.68), nil)
+	registerOffset(guard, sunglasses, CFrame.new(0, 1.85, -0.68), nil)
 
 	local cap = makeGuardPart(
 		"Cap",
@@ -895,7 +832,7 @@ local function spawnGuard()
 		Enum.Material.Fabric,
 		model
 	)
-	registerOffset(cap, CFrame.new(0, 2.58, 0.05), nil)
+	registerOffset(guard, cap, CFrame.new(0, 2.58, 0.05), nil)
 
 	local capBand = makeGuardPart(
 		"CapBand",
@@ -904,7 +841,7 @@ local function spawnGuard()
 		Enum.Material.Fabric,
 		model
 	)
-	registerOffset(capBand, CFrame.new(0, 2.38, 0.05), nil)
+	registerOffset(guard, capBand, CFrame.new(0, 2.38, 0.05), nil)
 
 	local capVisor = makeGuardPart(
 		"CapVisor",
@@ -913,54 +850,71 @@ local function spawnGuard()
 		Enum.Material.SmoothPlastic,
 		model
 	)
-	registerOffset(capVisor, CFrame.new(0, 2.32, -0.96), nil)
+	registerOffset(guard, capVisor, CFrame.new(0, 2.32, -0.96), nil)
 
-	alertBillboard = buildAlertBillboard(head)
-	buildVisionCone(model)
+	guard.alertBillboard = buildAlertBillboard(guard, head)
 
+	CollectionService:AddTag(model, Tags.Names.GuardActor)
 	model.Parent = Workspace
-	guardModel = model
-	guardRoot = root
+	guard.model = model
+	guard.root = root
 
-	updateGuardTransforms()
-	applyServerVisualState(guardState)
+	updateGuardTransforms(guard)
+	applyServerVisualState(guard, guard.state)
 end
 
-local function broadcastGuardState(targetUserId: number?, telegraphSeconds: number?)
+local function broadcastGuardState(
+	guard: GuardInstance,
+	targetUserId: number?,
+	telegraphSeconds: number?
+)
 	local payload: GuardPayload = {
-		state = guardState,
-		position = guardPos,
+		guardId = guard.guardId,
+		state = guard.state,
+		position = guard.pos,
 		targetUserId = targetUserId,
 		telegraphSeconds = telegraphSeconds,
 	}
 	Remotes.GetEvent(Remotes.Names.GuardStateChanged):FireAllClients(payload)
 end
 
-local function setState(
+local function setGuardState(
+	guard: GuardInstance,
 	nextState: Types.GuardState,
 	targetUserId: number?,
 	telegraphSeconds: number?
 )
-	guardState = nextState
-	applyServerVisualState(nextState)
-	broadcastGuardState(targetUserId, telegraphSeconds)
+	guard.state = nextState
+	guard.chaseLostLosTimer = 0
+	guard.stallTimer = 0
+	guard.lastProgressPos = guard.pos
+	applyServerVisualState(guard, nextState)
+	broadcastGuardState(guard, targetUserId, telegraphSeconds)
 end
 
-local function isPointInsideBounds(pos: Vector3, padding: number): boolean
-	local bounds = corridorBoundsPart
-	if bounds == nil then
+local function isPointInsideBounds(guard: GuardInstance, pos: Vector3, padding: number): boolean
+	if
+		not GuardNavigation.IsWithinVerticalBand(
+			pos.Y,
+			guard.minY,
+			guard.maxY,
+			BOUNDS_VERTICAL_TOLERANCE
+		)
+	then
+		return false
+	end
+	local bounds = guard.boundsPart
+	if bounds == nil or bounds.Parent == nil then
 		return false
 	end
 	local localPos = bounds.CFrame:PointToObjectSpace(pos)
 	local half = bounds.Size * 0.5
-	return math.abs(localPos.X) <= (half.X - padding)
-		and math.abs(localPos.Y) <= half.Y
-		and math.abs(localPos.Z) <= (half.Z - padding)
+	return math.abs(localPos.X) <= (half.X - padding) and math.abs(localPos.Z) <= (half.Z - padding)
 end
 
-local function clampPositionToBounds(pos: Vector3): Vector3
-	local bounds = corridorBoundsPart
-	if bounds == nil then
+local function clampPositionToBounds(guard: GuardInstance, pos: Vector3): Vector3
+	local bounds = guard.boundsPart
+	if bounds == nil or bounds.Parent == nil then
 		return pos
 	end
 	local localPos = bounds.CFrame:PointToObjectSpace(pos)
@@ -973,7 +927,7 @@ local function clampPositionToBounds(pos: Vector3): Vector3
 		math.clamp(localPos.Z, -maxZ, maxZ)
 	)
 	local worldClamped = bounds.CFrame:PointToWorldSpace(clampedLocal)
-	return Vector3.new(worldClamped.X, floorY + ROOT_HEIGHT, worldClamped.Z)
+	return Vector3.new(worldClamped.X, guard.floorY + ROOT_HEIGHT, worldClamped.Z)
 end
 
 local function getAlivePlayerRoot(player: Player): BasePart?
@@ -1000,7 +954,11 @@ local function isPlayerDebounced(player: Player, now: number): boolean
 	return untilTime ~= nil and now < untilTime
 end
 
-local function isValidChaseTarget(player: Player?, now: number): (boolean, BasePart?)
+local function isValidChaseTarget(
+	guard: GuardInstance,
+	player: Player?,
+	now: number
+): (boolean, BasePart?)
 	if player == nil then
 		return false, nil
 	end
@@ -1017,16 +975,19 @@ local function isValidChaseTarget(player: Player?, now: number): (boolean, BaseP
 	if root == nil then
 		return false, nil
 	end
-	if not isPointInsideBounds(root.Position, 0) then
+	if not isPointInsideBounds(guard, root.Position, 0) then
 		return false, nil
 	end
 	return true, root
 end
 
-local function hasLineOfSight(targetPos: Vector3, excludes: { Instance }): boolean
-	local origin = Vector3.new(guardPos.X, floorY + 2.5, guardPos.Z)
-	-- Aim slightly below the 4-stud cover crate height so crouching/standing behind crates hides players.
-	local aimY = math.clamp(targetPos.Y, floorY + 1.0, floorY + 2.8)
+local function hasLineOfSight(
+	guard: GuardInstance,
+	targetPos: Vector3,
+	excludes: { Instance }
+): boolean
+	local origin = Vector3.new(guard.pos.X, guard.floorY + 2.5, guard.pos.Z)
+	local aimY = math.clamp(targetPos.Y, guard.floorY + 1.0, guard.floorY + 2.8)
 	local goal = Vector3.new(targetPos.X, aimY, targetPos.Z)
 	local direction = goal - origin
 	if direction.Magnitude < 0.1 then
@@ -1038,7 +999,7 @@ local function hasLineOfSight(targetPos: Vector3, excludes: { Instance }): boole
 	return result == nil
 end
 
-local function findVisibleTarget(now: number): Player?
+local function findVisibleTarget(guard: GuardInstance, now: number): Player?
 	local visionRange = ChapterConfig.GuardVisionRange
 	local cosHalfAngle = math.cos(math.rad(ChapterConfig.GuardVisionHalfAngleDegrees))
 	local excludes = buildExcludeList()
@@ -1047,12 +1008,16 @@ local function findVisibleTarget(now: number): Player?
 	local bestDist = math.huge
 
 	for _, player in RunStateService.GetActivePlayers() do
-		local ok, root = isValidChaseTarget(player, now)
+		local ok, root = isValidChaseTarget(guard, player, now)
 		if not ok or root == nil then
 			continue
 		end
 
-		local toTarget = horizontalVector(root.Position - guardPos)
+		if math.abs(root.Position.Y - guard.pos.Y) > VISION_MAX_VERTICAL_DIFF then
+			continue
+		end
+
+		local toTarget = horizontalVector(root.Position - guard.pos)
 		local dist = toTarget.Magnitude
 		if dist > visionRange or dist >= bestDist then
 			continue
@@ -1060,12 +1025,12 @@ local function findVisibleTarget(now: number): Player?
 
 		if dist > 0.25 then
 			local dir = toTarget / dist
-			if guardForward:Dot(dir) < cosHalfAngle then
+			if guard.forward:Dot(dir) < cosHalfAngle then
 				continue
 			end
 		end
 
-		if hasLineOfSight(root.Position, excludes) then
+		if hasLineOfSight(guard, root.Position, excludes) then
 			bestDist = dist
 			bestPlayer = player
 		end
@@ -1074,16 +1039,19 @@ local function findVisibleTarget(now: number): Player?
 	return bestPlayer
 end
 
-local function findClosestTargetInBounds(now: number): Player?
+local function findClosestTargetInBounds(guard: GuardInstance, now: number): Player?
 	local bestPlayer: Player? = nil
 	local bestDist = math.huge
 
 	for _, player in RunStateService.GetActivePlayers() do
-		local ok, root = isValidChaseTarget(player, now)
+		local ok, root = isValidChaseTarget(guard, player, now)
 		if not ok or root == nil then
 			continue
 		end
-		local dist = horizontalVector(root.Position - guardPos).Magnitude
+		if math.abs(root.Position.Y - guard.pos.Y) > VISION_MAX_VERTICAL_DIFF then
+			continue
+		end
+		local dist = horizontalVector(root.Position - guard.pos).Magnitude
 		if dist < bestDist then
 			bestDist = dist
 			bestPlayer = player
@@ -1093,11 +1061,11 @@ local function findClosestTargetInBounds(now: number): Player?
 	return bestPlayer
 end
 
-local function findNearestWaypointIndex(): number
+local function findNearestWaypointIndex(guard: GuardInstance): number
 	local bestIdx = 1
 	local bestDist = math.huge
-	for i, wp in patrolWaypoints do
-		local d = horizontalVector(wp - guardPos).Magnitude
+	for i, wp in guard.waypoints do
+		local d = horizontalVector(wp - guard.pos).Magnitude
 		if d < bestDist then
 			bestDist = d
 			bestIdx = i
@@ -1106,61 +1074,72 @@ local function findNearestWaypointIndex(): number
 	return bestIdx
 end
 
-local function turnToward(direction: Vector3, dt: number)
-	local desired = flatUnit(direction, guardForward)
+local function turnToward(guard: GuardInstance, direction: Vector3, dt: number)
+	local desired = flatUnit(direction, guard.forward)
 	local alpha = math.clamp(dt * TURN_LERP_SPEED, 0, 1)
-	guardForward = flatUnit(guardForward:Lerp(desired, alpha), desired)
+	local nx, nz = GuardNavigation.StepHeadingYaw(
+		guard.forward.X,
+		guard.forward.Z,
+		desired.X,
+		desired.Z,
+		alpha
+	)
+	guard.forward = flatUnit(Vector3.new(nx, 0, nz), desired)
 end
 
 local function moveToward(
+	guard: GuardInstance,
 	targetPos: Vector3,
 	speed: number,
 	dt: number,
 	clampBounds: boolean
 ): number
-	local flatDiff = horizontalVector(targetPos - guardPos)
+	local flatDiff = horizontalVector(targetPos - guard.pos)
 	local dist = flatDiff.Magnitude
 	if dist < 1e-3 then
 		return 0
 	end
 
 	local steerTarget = targetPos
-	local navMinX = corridorMinX + WALL_PADDING
-	local navMaxX = corridorMaxX - WALL_PADDING
-	local navMinZ = corridorMinZ + WALL_PADDING
-	local navMaxZ = corridorMaxZ - WALL_PADDING
+	local navMinX = guard.minX + WALL_PADDING
+	local navMaxX = guard.maxX - WALL_PADDING
+	local navMinZ = guard.minZ + WALL_PADDING
+	local navMaxZ = guard.maxZ - WALL_PADDING
 
-	if clampBounds and #corridorObstacles > 0 then
+	if clampBounds and #guard.obstacles > 0 then
 		local sx, sz = GuardNavigation.ComputeSteeredTarget(
-			guardPos.X,
-			guardPos.Z,
+			guard.pos.X,
+			guard.pos.Z,
 			targetPos.X,
 			targetPos.Z,
-			corridorCenterX,
+			guard.centerX,
 			navMinX,
 			navMaxX,
 			navMinZ,
 			navMaxZ,
-			corridorObstacles,
+			guard.obstacles,
 			GUARD_OBSTACLE_RADIUS,
 			DETOUR_MARGIN
 		)
-		steerTarget = Vector3.new(sx, floorY + ROOT_HEIGHT, sz)
+		steerTarget = Vector3.new(sx, guard.floorY + ROOT_HEIGHT, sz)
 	end
 
-	local steerDiff = horizontalVector(steerTarget - guardPos)
+	local steerDiff = horizontalVector(steerTarget - guard.pos)
 	local steerDist = steerDiff.Magnitude
 	if steerDist < 1e-3 then
-		return horizontalVector(targetPos - guardPos).Magnitude
+		return horizontalVector(targetPos - guard.pos).Magnitude
 	end
 
 	local step = math.min(steerDist, speed * dt)
 	local dir = steerDiff / steerDist
-	local nextPos =
-		Vector3.new(guardPos.X + dir.X * step, floorY + ROOT_HEIGHT, guardPos.Z + dir.Z * step)
+	local nextPos = Vector3.new(
+		guard.pos.X + dir.X * step,
+		guard.floorY + ROOT_HEIGHT,
+		guard.pos.Z + dir.Z * step
+	)
 	if clampBounds then
-		nextPos = clampPositionToBounds(nextPos)
-		if #corridorObstacles > 0 then
+		nextPos = clampPositionToBounds(guard, nextPos)
+		if #guard.obstacles > 0 then
 			local rx, rz = GuardNavigation.ResolveObstacleCollisions(
 				nextPos.X,
 				nextPos.Z,
@@ -1168,93 +1147,113 @@ local function moveToward(
 				navMaxX,
 				navMinZ,
 				navMaxZ,
-				corridorObstacles,
+				guard.obstacles,
 				GUARD_OBSTACLE_RADIUS
 			)
-			nextPos = Vector3.new(rx, floorY + ROOT_HEIGHT, rz)
+			nextPos = Vector3.new(rx, guard.floorY + ROOT_HEIGHT, rz)
 		end
 	end
 
-	local actualMove = horizontalVector(nextPos - guardPos).Magnitude
-	guardPos = nextPos
-	turnToward(dir, dt)
+	local actualMove = horizontalVector(nextPos - guard.pos).Magnitude
+	guard.pos = nextPos
+	turnToward(guard, dir, dt)
 	if actualMove > 1e-4 then
-		isMoving = true
-		stridePhase += dt * STRIDE_FREQUENCY * (speed / math.max(ChapterConfig.GuardPatrolSpeed, 1))
+		guard.isMoving = true
+		guard.stridePhase += dt * STRIDE_FREQUENCY * (speed / math.max(
+			ChapterConfig.GuardPatrolSpeed,
+			1
+		))
 	end
-	return horizontalVector(targetPos - guardPos).Magnitude
+	return horizontalVector(targetPos - guard.pos).Magnitude
 end
 
-local function advancePatrolWaypoint()
-	if #patrolWaypoints <= 1 then
-		return
+local function advancePatrolWaypoint(guard: GuardInstance)
+	local nextIdx, nextDir, shouldPause = GuardNavigation.AdvancePatrolWaypoint(
+		guard.currentWaypointIndex,
+		guard.patrolDirection,
+		#guard.waypoints,
+		guard.patrolMode
+	)
+	guard.currentWaypointIndex = nextIdx
+	guard.patrolDirection = nextDir
+	if shouldPause then
+		guard.turnPauseTimer = PATROL_TURN_PAUSE_SECONDS
 	end
-	local nextIdx = currentWaypointIndex + patrolDirection
-	if nextIdx > #patrolWaypoints then
-		patrolDirection = -1
-		currentWaypointIndex = #patrolWaypoints - 1
-		turnPauseTimer = PATROL_TURN_PAUSE_SECONDS
-	elseif nextIdx < 1 then
-		patrolDirection = 1
-		currentWaypointIndex = 2
-		turnPauseTimer = PATROL_TURN_PAUSE_SECONDS
+end
+
+local function beginReturn(guard: GuardInstance)
+	guard.currentTarget = nil
+	guard.alertTimer = 0
+	guard.chaseLostLosTimer = 0
+	guard.stallTimer = 0
+	guard.lastProgressPos = guard.pos
+	guard.currentWaypointIndex = findNearestWaypointIndex(guard)
+	setGuardState(guard, "Return", nil, 0)
+end
+
+local function resetSingleGuard(guard: GuardInstance, broadcast: boolean)
+	guard.currentTarget = nil
+	guard.alertTimer = 0
+	guard.turnPauseTimer = 0
+	guard.stridePhase = 0
+	guard.isMoving = false
+	guard.currentWaypointIndex = 1
+	guard.patrolDirection = 1
+	guard.state = "Patrol"
+	guard.chaseLostLosTimer = 0
+	guard.stallTimer = 0
+
+	guard.pos = guard.waypoints[1]
+	guard.lastProgressPos = guard.pos
+	if #guard.waypoints >= 2 then
+		guard.forward = flatUnit(guard.waypoints[2] - guard.waypoints[1], Vector3.new(0, 0, -1))
 	else
-		currentWaypointIndex = nextIdx
+		guard.forward = Vector3.new(0, 0, -1)
+	end
+
+	if guard.model == nil or guard.model.Parent == nil then
+		spawnGuard(guard)
+	else
+		updateGuardTransforms(guard)
+		applyServerVisualState(guard, "Patrol")
+	end
+
+	if broadcast then
+		broadcastGuardState(guard, nil, 0)
 	end
 end
 
-local function beginReturn()
-	currentTarget = nil
-	alertTimer = 0
-	currentWaypointIndex = findNearestWaypointIndex()
-	setState("Return", nil, 0)
-end
-
-local function resetGuard(broadcast: boolean)
+local function resetAllGuards(broadcast: boolean, rediscover: boolean?)
 	table.clear(captureDebounceUntil)
-	currentTarget = nil
-	alertTimer = 0
-	turnPauseTimer = 0
-	stridePhase = 0
-	isMoving = false
-	currentWaypointIndex = 1
-	patrolDirection = 1
-	guardState = "Patrol"
-
-	if corridorBoundsPart == nil or corridorBoundsPart.Parent == nil or #patrolWaypoints == 0 then
+	if rediscover or #guardOrder == 0 then
 		if not refreshLevelReferences() then
 			warn("[GuardHazardService] Missing GuardCorridorBounds or GuardPatrolNode waypoints.")
 			return
 		end
 	end
 
-	guardPos = patrolWaypoints[1]
-	if #patrolWaypoints >= 2 then
-		guardForward = flatUnit(patrolWaypoints[2] - patrolWaypoints[1], Vector3.new(0, 0, -1))
-	else
-		guardForward = Vector3.new(0, 0, -1)
+	for _, guard in guardOrder do
+		if guard.boundsPart.Parent == nil then
+			if not refreshLevelReferences() then
+				return
+			end
+			break
+		end
 	end
 
-	if guardModel == nil or guardModel.Parent == nil then
-		spawnGuard()
-	else
-		updateGuardTransforms()
-		applyServerVisualState("Patrol")
-	end
-
-	if broadcast then
-		broadcastGuardState(nil, 0)
+	for _, guard in guardOrder do
+		resetSingleGuard(guard, broadcast)
 	end
 end
 
-local function tryCapturePlayers(now: number): Player?
+local function tryCapturePlayers(guard: GuardInstance, now: number): Player?
 	for _, player in RunStateService.GetActivePlayers() do
-		local ok, root = isValidChaseTarget(player, now)
+		local ok, root = isValidChaseTarget(guard, player, now)
 		if not ok or root == nil then
 			continue
 		end
-		local hDist = horizontalVector(root.Position - guardPos).Magnitude
-		local vDist = math.abs(root.Position.Y - guardPos.Y)
+		local hDist = horizontalVector(root.Position - guard.pos).Magnitude
+		local vDist = math.abs(root.Position.Y - guard.pos.Y)
 		if hDist <= CAPTURE_DISTANCE and vDist <= CAPTURE_MAX_VERTICAL_DIFF then
 			captureDebounceUntil[player.UserId] = now + CAPTURE_DEBOUNCE_SECONDS
 			RunStateService.RespawnPlayerAtCheckpoint(player, "CaughtByGuard")
@@ -1264,127 +1263,202 @@ local function tryCapturePlayers(now: number): Player?
 	return nil
 end
 
-local function onHeartbeat(dt: number)
-	if RunStateService.GetChapterId() ~= CHAPTER_NAME or RunStateService.GetPhase() ~= "Active" then
-		if guardState ~= "Patrol" then
-			resetGuard(true)
-		end
-		return
-	end
+local function stepGuard(guard: GuardInstance, clampedDt: number, now: number)
+	guard.isMoving = false
 
-	if guardModel == nil or guardModel.Parent == nil or corridorBoundsPart == nil then
-		if not refreshLevelReferences() then
-			return
-		end
-		resetGuard(true)
-		return
-	end
-
-	local clampedDt = math.min(dt, 0.1)
-	local now = os.clock()
-	isMoving = false
-
-	if guardState == "Patrol" then
-		local detected = findVisibleTarget(now)
+	if guard.state == "Patrol" then
+		local detected = findVisibleTarget(guard, now)
 		if detected ~= nil then
-			currentTarget = detected
-			alertTimer = ChapterConfig.GuardTelegraphSeconds
-			setState("Alert", detected.UserId, ChapterConfig.GuardTelegraphSeconds)
-		elseif turnPauseTimer > 0 then
-			turnPauseTimer -= clampedDt
-			local wp = patrolWaypoints[currentWaypointIndex]
+			guard.currentTarget = detected
+			guard.alertTimer = ChapterConfig.GuardTelegraphSeconds
+			setGuardState(guard, "Alert", detected.UserId, ChapterConfig.GuardTelegraphSeconds)
+		elseif guard.turnPauseTimer > 0 then
+			guard.turnPauseTimer -= clampedDt
+			local wp = guard.waypoints[guard.currentWaypointIndex]
 			if wp ~= nil then
-				turnToward(wp - guardPos, clampedDt)
+				turnToward(guard, wp - guard.pos, clampedDt)
 			end
 		else
-			local wp = patrolWaypoints[currentWaypointIndex]
+			local wp = guard.waypoints[guard.currentWaypointIndex]
 			if wp ~= nil then
-				local remaining = moveToward(wp, ChapterConfig.GuardPatrolSpeed, clampedDt, true)
+				local remaining =
+					moveToward(guard, wp, ChapterConfig.GuardPatrolSpeed, clampedDt, true)
 				if remaining <= WAYPOINT_REACH_EPSILON then
-					advancePatrolWaypoint()
+					advancePatrolWaypoint(guard)
 				end
 			end
 		end
-	elseif guardState == "Alert" then
-		alertTimer -= clampedDt
-		local ok, targetRoot = isValidChaseTarget(currentTarget, now)
+	elseif guard.state == "Alert" then
+		guard.alertTimer -= clampedDt
+		local ok, targetRoot = isValidChaseTarget(guard, guard.currentTarget, now)
 		if ok and targetRoot ~= nil then
-			turnToward(targetRoot.Position - guardPos, clampedDt)
+			turnToward(guard, targetRoot.Position - guard.pos, clampedDt)
 		end
 
-		if alertTimer <= 0 then
-			if ok and currentTarget ~= nil then
-				setState("Chase", currentTarget.UserId, 0)
+		if guard.alertTimer <= 0 then
+			if ok and guard.currentTarget ~= nil then
+				setGuardState(guard, "Chase", guard.currentTarget.UserId, 0)
 			else
-				local fallback = findClosestTargetInBounds(now)
+				local fallback = findClosestTargetInBounds(guard, now)
 				if fallback ~= nil then
-					currentTarget = fallback
-					setState("Chase", fallback.UserId, 0)
+					guard.currentTarget = fallback
+					setGuardState(guard, "Chase", fallback.UserId, 0)
 				else
-					beginReturn()
+					beginReturn(guard)
 				end
 			end
 		end
-	elseif guardState == "Chase" then
-		local ok, targetRoot = isValidChaseTarget(currentTarget, now)
+	elseif guard.state == "Chase" then
+		local ok, targetRoot = isValidChaseTarget(guard, guard.currentTarget, now)
 		if not ok or targetRoot == nil then
-			local nextTarget = findClosestTargetInBounds(now)
+			local nextTarget = findClosestTargetInBounds(guard, now)
 			if nextTarget ~= nil then
-				currentTarget = nextTarget
-				setState("Chase", nextTarget.UserId, 0)
-				ok, targetRoot = isValidChaseTarget(currentTarget, now)
+				guard.currentTarget = nextTarget
+				setGuardState(guard, "Chase", nextTarget.UserId, 0)
+				ok, targetRoot = isValidChaseTarget(guard, guard.currentTarget, now)
 			else
-				beginReturn()
-				updateGuardTransforms()
+				beginReturn(guard)
+				updateGuardTransforms(guard)
 				return
 			end
 		end
 
 		if ok and targetRoot ~= nil then
-			local clampedGoal = clampPositionToBounds(targetRoot.Position)
-			moveToward(clampedGoal, ChapterConfig.GuardChaseSpeed, clampedDt, true)
+			local clampedGoal = clampPositionToBounds(guard, targetRoot.Position)
+			moveToward(guard, clampedGoal, ChapterConfig.GuardChaseSpeed, clampedDt, true)
 
-			local captured = tryCapturePlayers(now)
+			if hasLineOfSight(guard, targetRoot.Position, buildExcludeList()) then
+				guard.chaseLostLosTimer = 0
+			else
+				guard.chaseLostLosTimer += clampedDt
+				if guard.chaseLostLosTimer >= CHASE_LOST_LOS_TIMEOUT then
+					beginReturn(guard)
+					updateGuardTransforms(guard)
+					return
+				end
+			end
+
+			if
+				horizontalVector(guard.pos - guard.lastProgressPos).Magnitude >= STALL_MIN_PROGRESS
+			then
+				guard.lastProgressPos = guard.pos
+				guard.stallTimer = 0
+			else
+				guard.stallTimer += clampedDt
+				if guard.stallTimer >= CHASE_STALL_TIMEOUT then
+					beginReturn(guard)
+					updateGuardTransforms(guard)
+					return
+				end
+			end
+
+			local captured = tryCapturePlayers(guard, now)
 			if captured ~= nil then
-				local remainingTarget = findClosestTargetInBounds(now)
+				local remainingTarget = findClosestTargetInBounds(guard, now)
 				if remainingTarget ~= nil then
-					currentTarget = remainingTarget
-					setState("Chase", remainingTarget.UserId, 0)
+					guard.currentTarget = remainingTarget
+					setGuardState(guard, "Chase", remainingTarget.UserId, 0)
 				else
-					beginReturn()
+					beginReturn(guard)
 				end
 			end
 		end
-	elseif guardState == "Return" then
-		local detected = findVisibleTarget(now)
+	elseif guard.state == "Return" then
+		local detected = findVisibleTarget(guard, now)
 		if detected ~= nil then
-			currentTarget = detected
-			alertTimer = ChapterConfig.GuardTelegraphSeconds
-			setState("Alert", detected.UserId, ChapterConfig.GuardTelegraphSeconds)
+			guard.currentTarget = detected
+			guard.alertTimer = ChapterConfig.GuardTelegraphSeconds
+			setGuardState(guard, "Alert", detected.UserId, ChapterConfig.GuardTelegraphSeconds)
 		else
-			local wp = patrolWaypoints[currentWaypointIndex]
+			local wp = guard.waypoints[guard.currentWaypointIndex]
 			if wp == nil then
-				currentWaypointIndex = 1
-				setState("Patrol", nil, 0)
+				guard.currentWaypointIndex = 1
+				setGuardState(guard, "Patrol", nil, 0)
 			else
 				local remaining = moveToward(
+					guard,
 					wp,
 					ChapterConfig.GuardPatrolSpeed * RETURN_SPEED_MULTIPLIER,
 					clampedDt,
 					true
 				)
+				if
+					horizontalVector(guard.pos - guard.lastProgressPos).Magnitude
+					>= STALL_MIN_PROGRESS
+				then
+					guard.lastProgressPos = guard.pos
+					guard.stallTimer = 0
+				else
+					guard.stallTimer += clampedDt
+					if guard.stallTimer >= RETURN_STALL_TIMEOUT then
+						advancePatrolWaypoint(guard)
+						setGuardState(guard, "Patrol", nil, 0)
+						updateGuardTransforms(guard)
+						return
+					end
+				end
 				if remaining <= WAYPOINT_REACH_EPSILON then
-					setState("Patrol", nil, 0)
+					setGuardState(guard, "Patrol", nil, 0)
 				end
 			end
 		end
 	end
 
-	updateGuardTransforms()
+	updateGuardTransforms(guard)
+end
+
+local function onHeartbeat(dt: number)
+	if RunStateService.GetChapterId() ~= CHAPTER_NAME or RunStateService.GetPhase() ~= "Active" then
+		for _, guard in guardOrder do
+			if guard.state ~= "Patrol" then
+				resetSingleGuard(guard, true)
+			end
+		end
+		return
+	end
+
+	if #guardOrder == 0 then
+		if refreshLevelReferences() then
+			resetAllGuards(true, false)
+		end
+		return
+	end
+
+	local needsRediscover = false
+	for _, guard in guardOrder do
+		if guard.boundsPart.Parent == nil or guard.model == nil or guard.model.Parent == nil then
+			needsRediscover = true
+			break
+		end
+	end
+	if needsRediscover then
+		if refreshLevelReferences() then
+			resetAllGuards(true, false)
+		end
+		return
+	end
+
+	local clampedDt = math.min(dt, 0.1)
+	local now = os.clock()
+	local playerPositions = collectPlayerPositions()
+	for _, guard in guardOrder do
+		if guard.state == "Patrol" and not hasPlayerNearGuard(guard, playerPositions) then
+			continue
+		end
+		stepGuard(guard, clampedDt, now)
+	end
+end
+
+function GuardHazardService.GetGuardIds(): { string }
+	local ids: { string } = {}
+	for _, guard in guardOrder do
+		table.insert(ids, guard.guardId)
+	end
+	return ids
 end
 
 function GuardHazardService.Init()
-	-- Nothing required before LevelsLoaded; bindings & NPC spawn happen in Start().
+	-- Nothing required before LevelsLoaded; bindings & NPC spawns happen in Start().
 end
 
 function GuardHazardService.Start()
@@ -1394,7 +1468,7 @@ function GuardHazardService.Start()
 	started = true
 
 	if refreshLevelReferences() then
-		resetGuard(true)
+		resetAllGuards(true, false)
 	else
 		warn(
 			"[GuardHazardService] GuardCorridorBounds or GuardPatrolNode not found at Start; will retry on Heartbeat."
@@ -1404,7 +1478,7 @@ function GuardHazardService.Start()
 	if runResetConn == nil then
 		runResetConn = RunStateService.OnRunReset:Connect(
 			function(_runId: number, _chapterId: Types.ChapterId)
-				resetGuard(true)
+				resetAllGuards(true, true)
 			end
 		)
 	end
@@ -1412,8 +1486,10 @@ function GuardHazardService.Start()
 	if playerRemovingConn == nil then
 		playerRemovingConn = Players.PlayerRemoving:Connect(function(player: Player)
 			captureDebounceUntil[player.UserId] = nil
-			if currentTarget == player then
-				currentTarget = nil
+			for _, guard in guardOrder do
+				if guard.currentTarget == player then
+					guard.currentTarget = nil
+				end
 			end
 		end)
 	end

@@ -10,6 +10,9 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Strings = require(Shared:WaitForChild("Strings"))
 local Types = require(Shared:WaitForChild("Types"))
 
+local NarrativeToast =
+	require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("NarrativeToast"))
+
 local MansionCountdownUI = {
 	Priority = 40,
 }
@@ -39,6 +42,7 @@ local pillScale: UIScale? = nil
 local pillStroke: UIStroke? = nil
 local badgeFrame: Frame? = nil
 local badgeGlyph: TextLabel? = nil
+local clockIconFrame: Frame? = nil
 local timerLabel: TextLabel? = nil
 local fillBar: Frame? = nil
 
@@ -154,8 +158,13 @@ local function updateVisuals(
 		badgeFrame.BackgroundColor3 = accent
 	end
 
+	local isUrgent = remaining < URGENT_THRESHOLD_SECONDS
 	if badgeGlyph ~= nil then
-		badgeGlyph.Text = if remaining < URGENT_THRESHOLD_SECONDS then "▲" else "◷"
+		badgeGlyph.Text = "!"
+		badgeGlyph.Visible = isUrgent
+	end
+	if clockIconFrame ~= nil then
+		clockIconFrame.Visible = not isUrgent
 	end
 
 	if pillScale ~= nil then
@@ -169,6 +178,7 @@ local function setPillHidden()
 	wavePulseClock = 0
 	wavePulseStrength = 0
 	clearCameraOffset()
+	NarrativeToast.SetCountdownActive(false)
 
 	if pillFrame ~= nil then
 		pillFrame.Visible = false
@@ -197,8 +207,8 @@ local function buildUI(parent: ScreenGui): Frame
 	local frame = Instance.new("Frame")
 	frame.Name = PILL_NAME
 	frame.AnchorPoint = Vector2.new(0.5, 0)
-	frame.Position = UDim2.fromScale(0.5, 0.096)
-	frame.Size = UDim2.fromScale(0.28, 0.058)
+	frame.Position = UDim2.new(0.5, 0, 0.010, 46)
+	frame.Size = UDim2.fromScale(0.24, 0.048)
 	frame.BackgroundColor3 = BG_COLOR
 	frame.BackgroundTransparency = 0.12
 	frame.BorderSizePixel = 0
@@ -208,8 +218,8 @@ local function buildUI(parent: ScreenGui): Frame
 	frame.ZIndex = 6
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(184, 36)
-	sizeConstraint.MaxSize = Vector2.new(286, 46)
+	sizeConstraint.MinSize = Vector2.new(176, 32)
+	sizeConstraint.MaxSize = Vector2.new(252, 38)
 	sizeConstraint.Parent = frame
 
 	local corner = Instance.new("UICorner")
@@ -248,17 +258,60 @@ local function buildUI(parent: ScreenGui): Frame
 	badge.ZIndex = 8
 
 	local badgeCorner = Instance.new("UICorner")
-	badgeCorner.CornerRadius = UDim.new(0.32, 0)
+	badgeCorner.CornerRadius = UDim.new(0.5, 0)
 	badgeCorner.Parent = badge
+
+	-- Crisp vector clock face icon (avoids missing Unicode glyph tofu boxes in GothamBlack)
+	local clockIcon = Instance.new("Frame")
+	clockIcon.Name = "ClockIcon"
+	clockIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	clockIcon.Position = UDim2.fromScale(0.5, 0.5)
+	clockIcon.Size = UDim2.fromOffset(14, 14)
+	clockIcon.BackgroundTransparency = 1
+	clockIcon.Active = false
+	clockIcon.ZIndex = 9
+	clockIcon.Parent = badge
+
+	local clockRing = Instance.new("UIStroke")
+	clockRing.Color = BG_COLOR
+	clockRing.Thickness = 2
+	clockRing.Parent = clockIcon
+
+	local clockRingCorner = Instance.new("UICorner")
+	clockRingCorner.CornerRadius = UDim.new(0.5, 0)
+	clockRingCorner.Parent = clockIcon
+
+	local handVert = Instance.new("Frame")
+	handVert.Name = "MinuteHand"
+	handVert.AnchorPoint = Vector2.new(0.5, 1)
+	handVert.Position = UDim2.fromScale(0.5, 0.52)
+	handVert.Size = UDim2.fromOffset(2, 5)
+	handVert.BackgroundColor3 = BG_COLOR
+	handVert.BorderSizePixel = 0
+	handVert.Active = false
+	handVert.ZIndex = 10
+	handVert.Parent = clockIcon
+
+	local handHoriz = Instance.new("Frame")
+	handHoriz.Name = "HourHand"
+	handHoriz.AnchorPoint = Vector2.new(0, 0.5)
+	handHoriz.Position = UDim2.fromScale(0.46, 0.5)
+	handHoriz.Size = UDim2.fromOffset(4, 2)
+	handHoriz.BackgroundColor3 = BG_COLOR
+	handHoriz.BorderSizePixel = 0
+	handHoriz.Active = false
+	handHoriz.ZIndex = 10
+	handHoriz.Parent = clockIcon
 
 	local glyph = Instance.new("TextLabel")
 	glyph.Name = "Glyph"
 	glyph.Size = UDim2.fromScale(1, 1)
 	glyph.BackgroundTransparency = 1
-	glyph.Text = "◷"
+	glyph.Text = "!"
 	glyph.TextColor3 = BG_COLOR
 	glyph.Font = Enum.Font.GothamBlack
 	glyph.TextScaled = true
+	glyph.Visible = false
 	glyph.Active = false
 	glyph.ZIndex = 9
 
@@ -344,6 +397,7 @@ local function buildUI(parent: ScreenGui): Frame
 	pillStroke = stroke
 	badgeFrame = badge
 	badgeGlyph = glyph
+	clockIconFrame = clockIcon
 	timerLabel = readout
 	fillBar = fill
 
@@ -378,6 +432,7 @@ local function onTimerChanged(rawPayload: any)
 	if pillFrame ~= nil then
 		pillFrame.Visible = true
 	end
+	NarrativeToast.SetCountdownActive(true)
 
 	if wasInactive then
 		pulseClock = 0

@@ -54,8 +54,9 @@ type InternalConfig = {
 local DEFAULT_CHAPTER1_ORDER: { string } = {
 	"Opening",
 	"Cell",
-	"PreLaser",
-	"PreCatwalk",
+	"ControlRoom",
+	"SecurityOffice",
+	"SewerEntry",
 	"SewerMid",
 	"PreRat",
 }
@@ -71,10 +72,11 @@ local DEFAULT_CHECKPOINT_RANKS: { [string]: { [string]: number } } = {
 	Chapter1 = {
 		Opening = 1,
 		Cell = 2,
-		PreLaser = 3,
-		PreCatwalk = 4,
-		SewerMid = 5,
-		PreRat = 6,
+		ControlRoom = 3,
+		SecurityOffice = 4,
+		SewerEntry = 5,
+		SewerMid = 6,
+		PreRat = 7,
 	},
 	Mansion = {
 		MansionStart = 1,
@@ -85,7 +87,7 @@ local DEFAULT_CHECKPOINT_RANKS: { [string]: { [string]: number } } = {
 }
 
 local DEFAULT_OBJECTIVES: { [string]: string } = {
-	Chapter1 = "SendBaoMessage",
+	Chapter1 = "CollectComputerParts",
 	Mansion = "StealUnderwear",
 }
 

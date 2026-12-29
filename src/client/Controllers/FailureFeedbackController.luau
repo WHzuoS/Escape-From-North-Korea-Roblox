@@ -24,6 +24,7 @@ local FALLBACK_GUI_NAME = "EscapeFailureGui"
 
 local ICON_COLORS_HEX: { [string]: string } = {
 	flashlight = "#FBBF24",
+	soldiers = "#EF4444",
 	laser = "#F87171",
 	hazard = "#A3E635",
 	pit = "#60A5FA",

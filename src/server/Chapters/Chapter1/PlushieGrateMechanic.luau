@@ -554,6 +554,7 @@ local function spawnExpandingRing(
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	gui.CanvasSize = Vector2.new(256, 256)
 	gui.LightInfluence = 0
+	gui.MaxDistance = 120
 	gui.Parent = ringHost
 
 	local circle = Instance.new("Frame")

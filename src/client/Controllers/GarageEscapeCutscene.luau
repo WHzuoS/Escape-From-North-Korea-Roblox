@@ -93,15 +93,15 @@ local function ensureOverlayGui()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = GUI_NAME
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
+	gui.IgnoreGuiInset = false
 	gui.DisplayOrder = 45
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 	local label = Instance.new("TextLabel")
 	label.Name = "ComicPulseLabel"
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
-	label.Position = UDim2.fromScale(0.5, 0.22)
-	label.Size = UDim2.fromScale(0.58, 0.14)
+	label.Position = UDim2.fromScale(0.5, 0.36)
+	label.Size = UDim2.fromScale(0.54, 0.12)
 	label.BackgroundTransparency = 1
 	label.Text = "HONK! SCREEECH!"
 	label.TextColor3 = Color3.fromRGB(254, 240, 138)
@@ -356,7 +356,6 @@ local function startCutscene(payload: { [string]: any })
 		if cutsceneToken ~= myToken or not cutsceneActive then
 			return
 		end
-		CueController.ShowVisualPulse("HONK! SCREEECH!", "★", Color3.fromRGB(250, 204, 21), 1.8)
 		playComicPulse(myToken)
 	end)
 

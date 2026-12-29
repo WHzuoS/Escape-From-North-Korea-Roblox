@@ -293,7 +293,8 @@ end
 
 function RunStateService.SetPlayerCheckpoint(
 	playerOrUserId: PlayerOrUserId,
-	checkpointId: string
+	checkpointId: string,
+	silent: boolean?
 ): (boolean, boolean)
 	local model = getModel()
 	local userId = resolveUserId(playerOrUserId)
@@ -302,18 +303,20 @@ function RunStateService.SetPlayerCheckpoint(
 	if updatedPlayer then
 		OnCheckpointReached:Fire(userId, checkpointId, updatedPartyBest)
 
-		local payload: Types.CheckpointPayload = {
-			checkpointId = checkpointId :: Types.CheckpointId,
-			userId = userId,
-			isPartyBest = updatedPartyBest,
-		}
-		local remote = Remotes.GetEvent(Remotes.Names.CheckpointReached)
-		if updatedPartyBest then
-			remote:FireAllClients(payload)
-		else
-			local player = Players:GetPlayerByUserId(userId)
-			if player ~= nil then
-				remote:FireClient(player, payload)
+		if silent ~= true then
+			local payload: Types.CheckpointPayload = {
+				checkpointId = checkpointId :: Types.CheckpointId,
+				userId = userId,
+				isPartyBest = updatedPartyBest,
+			}
+			local remote = Remotes.GetEvent(Remotes.Names.CheckpointReached)
+			if updatedPartyBest then
+				remote:FireAllClients(payload)
+			else
+				local player = Players:GetPlayerByUserId(userId)
+				if player ~= nil then
+					remote:FireClient(player, payload)
+				end
 			end
 		end
 	end

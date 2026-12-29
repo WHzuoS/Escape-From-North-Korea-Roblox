@@ -35,6 +35,7 @@ export type BuildOptions = {
 	soundCloseSlamId: string?,
 	soundLockedRattleId: string?,
 	soundVolume: number?,
+	detailLevel: PrisonCellDoorState.DetailLevel?,
 }
 
 -- Oppressive, weathered, desaturated North Korean detention facility palette
@@ -240,19 +241,22 @@ local function buildCellPlaque(
 	name: string,
 	localCF: CFrame,
 	size: Vector3,
-	cellNumber: string
+	cellNumber: string,
+	isFull: boolean
 )
 	-- Outer chipped border plate
-	makeLocalPart(
-		baseCF,
-		parent,
-		`{name}_Back`,
-		Vector3.new(size.X + 0.05, size.Y + 0.05, size.Z * 0.7),
-		localCF * CFrame.new(0, 0, 0.01),
-		PALETTE.PLAQUE_BORDER,
-		Enum.Material.Metal,
-		{ castShadow = false }
-	)
+	if isFull then
+		makeLocalPart(
+			baseCF,
+			parent,
+			`{name}_Back`,
+			Vector3.new(size.X + 0.05, size.Y + 0.05, size.Z * 0.7),
+			localCF * CFrame.new(0, 0, 0.01),
+			PALETTE.PLAQUE_BORDER,
+			Enum.Material.Metal,
+			{ castShadow = false }
+		)
+	end
 
 	local plaque = makeLocalPart(
 		baseCF,
@@ -273,6 +277,7 @@ local function buildCellPlaque(
 	gui.PixelsPerStud = 100
 	gui.LightInfluence = 0.35
 	gui.AlwaysOnTop = false
+	gui.MaxDistance = 90
 	gui.Parent = plaque
 
 	local bg = Instance.new("Frame")
@@ -297,23 +302,25 @@ local function buildCellPlaque(
 	padding.Parent = label
 
 	-- Tiny oxidized corner rivets around the plaque (on local -Z front face)
-	for _, sx in { -1, 1 } do
-		for _, sy in { -1, 1 } do
-			local rivetOffset = CFrame.new(
-				sx * (size.X / 2 - 0.045),
-				sy * (size.Y / 2 - 0.045),
-				-size.Z / 2 - 0.008
-			) * CFrame.Angles(0, math.rad(90), 0)
-			makeLocalPart(
-				baseCF,
-				parent,
-				`{name}_Rivet_{sx}_{sy}`,
-				Vector3.new(0.02, 0.036, 0.036),
-				localCF * rivetOffset,
-				PALETTE.RUST_DARK,
-				Enum.Material.Metal,
-				{ shape = Enum.PartType.Cylinder, castShadow = false }
-			)
+	if isFull then
+		for _, sx in { -1, 1 } do
+			for _, sy in { -1, 1 } do
+				local rivetOffset = CFrame.new(
+					sx * (size.X / 2 - 0.045),
+					sy * (size.Y / 2 - 0.045),
+					-size.Z / 2 - 0.008
+				) * CFrame.Angles(0, math.rad(90), 0)
+				makeLocalPart(
+					baseCF,
+					parent,
+					`{name}_Rivet_{sx}_{sy}`,
+					Vector3.new(0.02, 0.036, 0.036),
+					localCF * rivetOffset,
+					PALETTE.RUST_DARK,
+					Enum.Material.Metal,
+					{ shape = Enum.PartType.Cylinder, castShadow = false }
+				)
+			end
 		end
 	end
 end
@@ -322,7 +329,8 @@ local function buildConcreteFrame(
 	baseCF: CFrame,
 	stationary: Folder,
 	slideDir: number,
-	cellNumber: string
+	cellNumber: string,
+	isFull: boolean
 )
 	local frameFolder = Instance.new("Folder")
 	frameFolder.Name = "ConcreteFrame"
@@ -360,167 +368,169 @@ local function buildConcreteFrame(
 		{ canCollide = true, canTouch = true, canQuery = true }
 	)
 
-	-- Aged & floor-grime stained concrete lower skirts (offset proud to prevent z-fighting)
-	for _, side in { -1, 1 } do
-		local jx = side * 3.10
-		makeLocalPart(
-			baseCF,
-			frameFolder,
-			`GrimeSkirt_{side}`,
-			Vector3.new(1.23, 1.38, 1.27),
-			CFrame.new(jx, 0.69, 0),
-			PALETTE.CONCRETE_STAINED,
-			Enum.Material.Concrete,
-			{ castShadow = false }
-		)
-		-- Lower damp/chipped concrete base reveal
-		makeLocalPart(
-			baseCF,
-			frameFolder,
-			`BaseReveal_{side}`,
-			Vector3.new(1.25, 0.24, 1.29),
-			CFrame.new(jx, 0.12, 0),
-			PALETTE.CONCRETE_DARK,
-			Enum.Material.Basalt,
-			{ castShadow = false }
-		)
-		-- Beveled concrete outer edge chamfer strips (exterior corridor side)
-		makeLocalPart(
-			baseCF,
-			frameFolder,
-			`BevelOuter_{side}`,
-			Vector3.new(0.10, 9.00, 0.10),
-			CFrame.new(side * 3.66, 4.50, -0.60) * CFrame.Angles(0, math.rad(45), 0),
-			PALETTE.CONCRETE_DARK,
-			Enum.Material.Concrete,
-			{ castShadow = false }
-		)
-		-- Subtle weathered water/stain patch mid-height on concrete jamb
-		makeLocalPart(
-			baseCF,
-			frameFolder,
-			`ConcreteStain_{side}`,
-			Vector3.new(0.42, 1.65, 0.02),
-			CFrame.new(jx + side * 0.12, 3.8 + (side > 0 and 0.9 or -0.5), -0.63),
-			PALETTE.CONCRETE_STAINED,
-			Enum.Material.Concrete,
-			{ castShadow = false }
-		)
+	if isFull then
+		-- Aged & floor-grime stained concrete lower skirts (offset proud to prevent z-fighting)
+		for _, side in { -1, 1 } do
+			local jx = side * 3.10
+			makeLocalPart(
+				baseCF,
+				frameFolder,
+				`GrimeSkirt_{side}`,
+				Vector3.new(1.23, 1.38, 1.27),
+				CFrame.new(jx, 0.69, 0),
+				PALETTE.CONCRETE_STAINED,
+				Enum.Material.Concrete,
+				{ castShadow = false }
+			)
+			-- Lower damp/chipped concrete base reveal
+			makeLocalPart(
+				baseCF,
+				frameFolder,
+				`BaseReveal_{side}`,
+				Vector3.new(1.25, 0.24, 1.29),
+				CFrame.new(jx, 0.12, 0),
+				PALETTE.CONCRETE_DARK,
+				Enum.Material.Basalt,
+				{ castShadow = false }
+			)
+			-- Beveled concrete outer edge chamfer strips (exterior corridor side)
+			makeLocalPart(
+				baseCF,
+				frameFolder,
+				`BevelOuter_{side}`,
+				Vector3.new(0.10, 9.00, 0.10),
+				CFrame.new(side * 3.66, 4.50, -0.60) * CFrame.Angles(0, math.rad(45), 0),
+				PALETTE.CONCRETE_DARK,
+				Enum.Material.Concrete,
+				{ castShadow = false }
+			)
+			-- Subtle weathered water/stain patch mid-height on concrete jamb
+			makeLocalPart(
+				baseCF,
+				frameFolder,
+				`ConcreteStain_{side}`,
+				Vector3.new(0.42, 1.65, 0.02),
+				CFrame.new(jx + side * 0.12, 3.8 + (side > 0 and 0.9 or -0.5), -0.63),
+				PALETTE.CONCRETE_STAINED,
+				Enum.Material.Concrete,
+				{ castShadow = false }
+			)
 
-		-- Dark bolted steel reveal channel liner framing the inner doorway opening
+			-- Dark bolted steel reveal channel liner framing the inner doorway opening
+			makeLocalPart(
+				baseCF,
+				frameFolder,
+				`FrameLiner_{side}`,
+				Vector3.new(0.10, 8.96, 1.28),
+				CFrame.new(side * 2.46, 4.52, 0),
+				PALETTE.DARK_STEEL,
+				Enum.Material.Metal,
+				{ castShadow = false }
+			)
+			-- Inner steel corner wear strip (scraped bare metal near hand height)
+			makeLocalPart(
+				baseCF,
+				frameFolder,
+				`FrameLinerWear_{side}`,
+				Vector3.new(0.03, 1.35, 0.12),
+				CFrame.new(side * 2.40, 4.25, -0.54),
+				PALETTE.CHIPPED_STEEL,
+				Enum.Material.Metal,
+				{ castShadow = false }
+			)
+			-- Anchor bolts along interior steel reveal flange
+			for _, by in { 1.4, 3.6, 5.8, 8.0 } do
+				makeBolt(
+					baseCF,
+					frameFolder,
+					`LinerBolt_{side}_{by}`,
+					Vector3.new(side * 2.46, by, -0.65),
+					0.032,
+					0.03,
+					"Z",
+					PALETTE.RUST_DARK
+				)
+			end
+		end
+
+		-- Top steel lintel liner
 		makeLocalPart(
 			baseCF,
 			frameFolder,
-			`FrameLiner_{side}`,
-			Vector3.new(0.10, 8.96, 1.28),
-			CFrame.new(side * 2.46, 4.52, 0),
+			"FrameLiner_Top",
+			Vector3.new(5.02, 0.10, 1.28),
+			CFrame.new(0, 8.96, 0),
 			PALETTE.DARK_STEEL,
 			Enum.Material.Metal,
 			{ castShadow = false }
 		)
-		-- Inner steel corner wear strip (scraped bare metal near hand height)
+
+		-- Aged header grime stain band & subtle rust drip streaks beneath rail brackets
 		makeLocalPart(
 			baseCF,
 			frameFolder,
-			`FrameLinerWear_{side}`,
-			Vector3.new(0.03, 1.35, 0.12),
-			CFrame.new(side * 2.40, 4.25, -0.54),
-			PALETTE.CHIPPED_STEEL,
-			Enum.Material.Metal,
+			"HeaderStainStrip",
+			Vector3.new(7.42, 0.18, 1.30),
+			CFrame.new(0, 9.81, 0),
+			PALETTE.CONCRETE_STAINED,
+			Enum.Material.Concrete,
 			{ castShadow = false }
 		)
-		-- Anchor bolts along interior steel reveal flange
-		for _, by in { 1.4, 3.6, 5.8, 8.0 } do
-			makeBolt(
+		for _, bx in { -2.70, -0.30, 2.10 } do
+			makeLocalPart(
 				baseCF,
 				frameFolder,
-				`LinerBolt_{side}_{by}`,
-				Vector3.new(side * 2.46, by, -0.65),
-				0.032,
-				0.03,
-				"Z",
-				PALETTE.RUST_DARK
+				`RustDrip_{bx}`,
+				Vector3.new(0.10, 0.34, 0.015),
+				CFrame.new(bx * slideDir, 9.18, -0.648),
+				PALETTE.RUST_DARK,
+				Enum.Material.Slate,
+				{ castShadow = false }
 			)
 		end
-	end
 
-	-- Top steel lintel liner
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"FrameLiner_Top",
-		Vector3.new(5.02, 0.10, 1.28),
-		CFrame.new(0, 8.96, 0),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal,
-		{ castShadow = false }
-	)
-
-	-- Aged header grime stain band & subtle rust drip streaks beneath rail brackets
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"HeaderStainStrip",
-		Vector3.new(7.42, 0.18, 1.30),
-		CFrame.new(0, 9.81, 0),
-		PALETTE.CONCRETE_STAINED,
-		Enum.Material.Concrete,
-		{ castShadow = false }
-	)
-	for _, bx in { -2.70, -0.30, 2.10 } do
+		-- Recessed steel floor threshold sill (non-colliding so avatars never snag)
 		makeLocalPart(
 			baseCF,
 			frameFolder,
-			`RustDrip_{bx}`,
-			Vector3.new(0.10, 0.34, 0.015),
-			CFrame.new(bx * slideDir, 9.18, -0.648),
-			PALETTE.RUST_DARK,
+			"ThresholdSill",
+			Vector3.new(5.04, 0.05, 1.30),
+			CFrame.new(0, 0.025, 0),
+			PALETTE.GRIME_STEEL,
 			Enum.Material.Slate,
 			{ castShadow = false }
 		)
+		-- Exterior sliding-path floor channel strip
+		makeLocalPart(
+			baseCF,
+			frameFolder,
+			"FloorSlideTrack",
+			Vector3.new(10.6, 0.03, 0.30),
+			CFrame.new(2.40 * slideDir, 0.015, LEAF_CENTER_Z),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Slate,
+			{ castShadow = false }
+		)
+		-- Lower floor guide pin keeping the trailing bottom edge aligned as it slides
+		makeLocalPart(
+			baseCF,
+			frameFolder,
+			"FloorGuideBlock",
+			Vector3.new(0.32, 0.22, 0.14),
+			CFrame.new(2.58 * slideDir, 0.11, LEAF_CENTER_Z + 0.22),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Metal
+		)
+		makeLocalPart(
+			baseCF,
+			frameFolder,
+			"FloorGuideBlockOuter",
+			Vector3.new(0.32, 0.22, 0.10),
+			CFrame.new(2.58 * slideDir, 0.11, LEAF_CENTER_Z - 0.22),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Metal
+		)
 	end
-
-	-- Recessed steel floor threshold sill (non-colliding so avatars never snag)
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"ThresholdSill",
-		Vector3.new(5.04, 0.05, 1.30),
-		CFrame.new(0, 0.025, 0),
-		PALETTE.GRIME_STEEL,
-		Enum.Material.Slate,
-		{ castShadow = false }
-	)
-	-- Exterior sliding-path floor channel strip
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"FloorSlideTrack",
-		Vector3.new(10.6, 0.03, 0.30),
-		CFrame.new(2.40 * slideDir, 0.015, LEAF_CENTER_Z),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Slate,
-		{ castShadow = false }
-	)
-	-- Lower floor guide pin keeping the trailing bottom edge aligned as it slides
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"FloorGuideBlock",
-		Vector3.new(0.32, 0.22, 0.14),
-		CFrame.new(2.58 * slideDir, 0.11, LEAF_CENTER_Z + 0.22),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"FloorGuideBlockOuter",
-		Vector3.new(0.32, 0.22, 0.10),
-		CFrame.new(2.58 * slideDir, 0.11, LEAF_CENTER_Z - 0.22),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
 
 	-- Cell Identification Plates:
 	-- Exterior mounted flush on the widened strike jamb (LeftJamb for slideDir=1, RightJamb for slideDir=-1)
@@ -530,7 +540,8 @@ local function buildConcreteFrame(
 		"CellIdPlate_Exterior",
 		CFrame.new(-3.28 * slideDir, 7.15, -0.645),
 		Vector3.new(0.62, 0.44, 0.05),
-		cellNumber
+		cellNumber,
+		isFull
 	)
 	buildCellPlaque(
 		baseCF,
@@ -538,11 +549,17 @@ local function buildConcreteFrame(
 		"CellIdPlate_Interior",
 		CFrame.new(0, 9.45, 0.67) * CFrame.Angles(0, math.rad(180), 0),
 		Vector3.new(0.76, 0.48, 0.05),
-		cellNumber
+		cellNumber,
+		isFull
 	)
 end
 
-local function buildStrikeJambReceiver(baseCF: CFrame, stationary: Folder, slideDir: number)
+local function buildStrikeJambReceiver(
+	baseCF: CFrame,
+	stationary: Folder,
+	slideDir: number,
+	isFull: boolean
+)
 	local receiver = Instance.new("Folder")
 	receiver.Name = "StrikeJambReceiver"
 	receiver.Parent = stationary
@@ -558,95 +575,102 @@ local function buildStrikeJambReceiver(baseCF: CFrame, stationary: Folder, slide
 		PALETTE.DARK_STEEL,
 		Enum.Material.Metal
 	)
-	-- Exterior & interior flange lips forming the U-channel pocket
-	makeLocalPart(
-		baseCF,
-		receiver,
-		"ReceiverLipOuter",
-		Vector3.new(0.24, 8.98, 0.08),
-		CFrame.new(postX + 0.12 * slideDir, 4.52, LEAF_CENTER_Z - 0.24),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
-	makeLocalPart(
-		baseCF,
-		receiver,
-		"ReceiverLipInner",
-		Vector3.new(0.24, 8.98, 0.08),
-		CFrame.new(postX + 0.12 * slideDir, 4.52, LEAF_CENTER_Z + 0.24),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
-	-- Dark slam rubber bumper inside channel
-	makeLocalPart(
-		baseCF,
-		receiver,
-		"SlamBumper",
-		Vector3.new(0.05, 8.60, 0.30),
-		CFrame.new(postX + 0.09 * slideDir, 4.52, LEAF_CENTER_Z),
-		PALETTE.BUMPER_RUBBER,
-		Enum.Material.Rubber,
-		{ castShadow = false }
-	)
-	-- Mounting standoff strap tying receiver post cleanly back to ConcreteFrame jamb
-	for _, y in { 1.1, 4.25, 7.6 } do
+	if isFull then
+		-- Exterior & interior flange lips forming the U-channel pocket
 		makeLocalPart(
 			baseCF,
 			receiver,
-			`ReceiverMount_{y}`,
-			Vector3.new(0.28, 0.44, 0.36),
-			CFrame.new(postX, y, -0.68),
+			"ReceiverLipOuter",
+			Vector3.new(0.24, 8.98, 0.08),
+			CFrame.new(postX + 0.12 * slideDir, 4.52, LEAF_CENTER_Z - 0.24),
 			PALETTE.DARK_STEEL,
 			Enum.Material.Metal
 		)
-		buildBoltCluster(
+		makeLocalPart(
 			baseCF,
 			receiver,
-			`ReceiverBolt_{y}`,
-			postX,
-			y,
-			-1.08,
-			0.02,
-			0.14,
-			0.028,
-			PALETTE.RUST_DARK
+			"ReceiverLipInner",
+			Vector3.new(0.24, 8.98, 0.08),
+			CFrame.new(postX + 0.12 * slideDir, 4.52, LEAF_CENTER_Z + 0.24),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Metal
+		)
+		-- Dark slam rubber bumper inside channel
+		makeLocalPart(
+			baseCF,
+			receiver,
+			"SlamBumper",
+			Vector3.new(0.05, 8.60, 0.30),
+			CFrame.new(postX + 0.09 * slideDir, 4.52, LEAF_CENTER_Z),
+			PALETTE.BUMPER_RUBBER,
+			Enum.Material.Rubber,
+			{ castShadow = false }
+		)
+		-- Mounting standoff strap tying receiver post cleanly back to ConcreteFrame jamb
+		for _, y in { 1.1, 4.25, 7.6 } do
+			makeLocalPart(
+				baseCF,
+				receiver,
+				`ReceiverMount_{y}`,
+				Vector3.new(0.28, 0.44, 0.36),
+				CFrame.new(postX, y, -0.68),
+				PALETTE.DARK_STEEL,
+				Enum.Material.Metal
+			)
+			buildBoltCluster(
+				baseCF,
+				receiver,
+				`ReceiverBolt_{y}`,
+				postX,
+				y,
+				-1.08,
+				0.02,
+				0.14,
+				0.028,
+				PALETTE.RUST_DARK
+			)
+		end
+
+		-- Heavy welded lock keeper housing receiving the deadbolt at Y = 4.25
+		makeLocalPart(
+			baseCF,
+			receiver,
+			"KeeperPlate",
+			Vector3.new(0.28, 0.84, 0.46),
+			CFrame.new(postX + 0.04 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Metal
+		)
+		makeLocalPart(
+			baseCF,
+			receiver,
+			"KeeperPocketVoid",
+			Vector3.new(0.18, 0.30, 0.20),
+			CFrame.new(postX + 0.10 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z),
+			PALETTE.KEYHOLE_VOID,
+			Enum.Material.SmoothPlastic,
+			{ castShadow = false }
+		)
+		-- Bare metal scrape mark from years of deadbolt sliding
+		makeLocalPart(
+			baseCF,
+			receiver,
+			"KeeperStrikeWear",
+			Vector3.new(0.05, 0.42, 0.03),
+			CFrame.new(postX + 0.20 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z - 0.275),
+			PALETTE.CHIPPED_STEEL,
+			Enum.Material.Metal,
+			{ castShadow = false }
 		)
 	end
-
-	-- Heavy welded lock keeper housing receiving the deadbolt at Y = 4.25
-	makeLocalPart(
-		baseCF,
-		receiver,
-		"KeeperPlate",
-		Vector3.new(0.28, 0.84, 0.46),
-		CFrame.new(postX + 0.04 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
-	makeLocalPart(
-		baseCF,
-		receiver,
-		"KeeperPocketVoid",
-		Vector3.new(0.18, 0.30, 0.20),
-		CFrame.new(postX + 0.10 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z),
-		PALETTE.KEYHOLE_VOID,
-		Enum.Material.SmoothPlastic,
-		{ castShadow = false }
-	)
-	-- Bare metal scrape mark from years of deadbolt sliding
-	makeLocalPart(
-		baseCF,
-		receiver,
-		"KeeperStrikeWear",
-		Vector3.new(0.05, 0.42, 0.03),
-		CFrame.new(postX + 0.20 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z - 0.275),
-		PALETTE.CHIPPED_STEEL,
-		Enum.Material.Metal,
-		{ castShadow = false }
-	)
 end
 
-local function buildOverheadRailAssembly(baseCF: CFrame, stationary: Folder, slideDir: number)
+local function buildOverheadRailAssembly(
+	baseCF: CFrame,
+	stationary: Folder,
+	slideDir: number,
+	isFull: boolean
+)
 	local railFolder = Instance.new("Folder")
 	railFolder.Name = "OverheadRailAssembly"
 	railFolder.Parent = stationary
@@ -666,84 +690,97 @@ local function buildOverheadRailAssembly(baseCF: CFrame, stationary: Folder, sli
 		PALETTE.DARK_STEEL,
 		Enum.Material.Metal
 	)
-	-- Dark grease wear strip along top running surface of track beam
-	makeLocalPart(
-		baseCF,
-		railFolder,
-		"RailGreaseStrip",
-		Vector3.new(railLength - 0.40, 0.02, 0.13),
-		CFrame.new(railCenterX, RAIL_TOP_Y + 0.005, LEAF_CENTER_Z),
-		PALETTE.GREASE,
-		Enum.Material.Metal,
-		{ castShadow = false }
-	)
-	-- Lower structural stiffening lip
-	makeLocalPart(
-		baseCF,
-		railFolder,
-		"RailLowerFlange",
-		Vector3.new(railLength, 0.08, 0.22),
-		CFrame.new(railCenterX, RAIL_CENTER_Y - RAIL_HEIGHT / 2 - 0.03, LEAF_CENTER_Z),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
-	-- Wall-mounted continuous steel backing ledger plate bridging concrete header and side wall
-	makeLocalPart(
-		baseCF,
-		railFolder,
-		"RailWallLedger",
-		Vector3.new(railLength, 0.54, 0.10),
-		CFrame.new(railCenterX, RAIL_CENTER_Y - 0.02, -0.60),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
 
-	-- 5 heavy wall mounting brackets with gusset webs and hex anchor bolts
-	local bracketXs = { -2.70, -0.25, 2.20, 4.75, 7.30 }
-	for i, rawX in bracketXs do
-		local bx = rawX * slideDir
-		-- Wall plate sitting flush on ledger / concrete header
+	if isFull then
+		-- Dark grease wear strip along top running surface of track beam
 		makeLocalPart(
 			baseCF,
 			railFolder,
-			`BracketWallPlate_{i}`,
-			Vector3.new(0.42, 0.64, 0.06),
-			CFrame.new(bx, RAIL_CENTER_Y - 0.06, -0.66),
+			"RailGreaseStrip",
+			Vector3.new(railLength - 0.40, 0.02, 0.13),
+			CFrame.new(railCenterX, RAIL_TOP_Y + 0.005, LEAF_CENTER_Z),
+			PALETTE.GREASE,
+			Enum.Material.Metal,
+			{ castShadow = false }
+		)
+		-- Lower structural stiffening lip
+		makeLocalPart(
+			baseCF,
+			railFolder,
+			"RailLowerFlange",
+			Vector3.new(railLength, 0.08, 0.22),
+			CFrame.new(railCenterX, RAIL_CENTER_Y - RAIL_HEIGHT / 2 - 0.03, LEAF_CENTER_Z),
 			PALETTE.DARK_STEEL,
 			Enum.Material.Metal
 		)
-		-- Horizontal standoff arm connecting wall plate directly to MainRailBeam rear face
+		-- Wall-mounted continuous steel backing ledger plate bridging concrete header and side wall
 		makeLocalPart(
 			baseCF,
 			railFolder,
-			`BracketArm_{i}`,
-			Vector3.new(0.22, 0.16, 0.26),
-			CFrame.new(bx, RAIL_CENTER_Y - 0.08, -0.74),
+			"RailWallLedger",
+			Vector3.new(railLength, 0.54, 0.10),
+			CFrame.new(railCenterX, RAIL_CENTER_Y - 0.02, -0.60),
 			PALETTE.DARK_STEEL,
 			Enum.Material.Metal
 		)
-		-- Triangular steel gusset plate beneath the standoff arm
-		makeLocalPart(
-			baseCF,
-			railFolder,
-			`BracketGusset_{i}`,
-			Vector3.new(0.08, 0.26, 0.20),
-			CFrame.new(bx, RAIL_CENTER_Y - 0.29, -0.73) * CFrame.Angles(0, math.rad(180), 0),
-			PALETTE.RUST_DARK,
-			Enum.Material.Slate,
-			{ className = "WedgePart", castShadow = false }
-		)
-		-- 2 lower anchor bolts visible beneath the rail flange
-		for _, sx in { -0.12, 0.12 } do
-			makeBolt(
+
+		-- 5 heavy wall mounting brackets with gusset webs and hex anchor bolts
+		local bracketXs = { -2.70, -0.25, 2.20, 4.75, 7.30 }
+		for i, rawX in bracketXs do
+			local bx = rawX * slideDir
+			makeLocalPart(
 				baseCF,
 				railFolder,
-				`BracketBolt_{i}_{sx}`,
-				Vector3.new(bx + sx, RAIL_CENTER_Y - 0.28, -0.70),
-				0.032,
-				0.04,
-				"Z",
-				PALETTE.RUST_MUTED
+				`BracketWallPlate_{i}`,
+				Vector3.new(0.42, 0.64, 0.06),
+				CFrame.new(bx, RAIL_CENTER_Y - 0.06, -0.66),
+				PALETTE.DARK_STEEL,
+				Enum.Material.Metal
+			)
+			makeLocalPart(
+				baseCF,
+				railFolder,
+				`BracketArm_{i}`,
+				Vector3.new(0.22, 0.16, 0.26),
+				CFrame.new(bx, RAIL_CENTER_Y - 0.08, -0.74),
+				PALETTE.DARK_STEEL,
+				Enum.Material.Metal
+			)
+			makeLocalPart(
+				baseCF,
+				railFolder,
+				`BracketGusset_{i}`,
+				Vector3.new(0.08, 0.26, 0.20),
+				CFrame.new(bx, RAIL_CENTER_Y - 0.29, -0.73) * CFrame.Angles(0, math.rad(180), 0),
+				PALETTE.RUST_DARK,
+				Enum.Material.Slate,
+				{ className = "WedgePart", castShadow = false }
+			)
+			for _, sx in { -0.12, 0.12 } do
+				makeBolt(
+					baseCF,
+					railFolder,
+					`BracketBolt_{i}_{sx}`,
+					Vector3.new(bx + sx, RAIL_CENTER_Y - 0.28, -0.70),
+					0.032,
+					0.04,
+					"Z",
+					PALETTE.RUST_MUTED
+				)
+			end
+		end
+	else
+		-- Standard mode: 3 minimal standoff brackets keeping rail visually attached to the wall
+		for i, rawX in { -2.50, 2.20, 7.20 } do
+			local bx = rawX * slideDir
+			makeLocalPart(
+				baseCF,
+				railFolder,
+				`BracketArm_{i}`,
+				Vector3.new(0.26, 0.22, 0.28),
+				CFrame.new(bx, RAIL_CENTER_Y - 0.06, -0.72),
+				PALETTE.DARK_STEEL,
+				Enum.Material.Metal
 			)
 		end
 	end
@@ -764,21 +801,33 @@ local function buildOverheadRailAssembly(baseCF: CFrame, stationary: Folder, sli
 			PALETTE.DARK_STEEL,
 			Enum.Material.Metal
 		)
-		local bumperSide = if endSpec.label == "CloseStop" then 1 else -1
-		makeLocalPart(
-			baseCF,
-			railFolder,
-			`{endSpec.label}_Pad`,
-			Vector3.new(0.08, 0.32, 0.20),
-			CFrame.new(endSpec.x + bumperSide * 0.12 * slideDir, RAIL_TOP_Y + 0.16, LEAF_CENTER_Z),
-			PALETTE.BUMPER_RUBBER,
-			Enum.Material.Rubber,
-			{ castShadow = false }
-		)
+		if isFull then
+			local bumperSide = if endSpec.label == "CloseStop" then 1 else -1
+			makeLocalPart(
+				baseCF,
+				railFolder,
+				`{endSpec.label}_Pad`,
+				Vector3.new(0.08, 0.32, 0.20),
+				CFrame.new(
+					endSpec.x + bumperSide * 0.12 * slideDir,
+					RAIL_TOP_Y + 0.16,
+					LEAF_CENTER_Z
+				),
+				PALETTE.BUMPER_RUBBER,
+				Enum.Material.Rubber,
+				{ castShadow = false }
+			)
+		end
 	end
 end
 
-local function buildRollerCarriage(baseCF: CFrame, leaf: Model, index: number, carriageX: number)
+local function buildRollerCarriage(
+	baseCF: CFrame,
+	leaf: Model,
+	index: number,
+	carriageX: number,
+	isFull: boolean
+)
 	local rollerFolder = Instance.new("Folder")
 	rollerFolder.Name = `RollerCarriage_{index}`
 	rollerFolder.Parent = leaf
@@ -793,48 +842,50 @@ local function buildRollerCarriage(baseCF: CFrame, leaf: Model, index: number, c
 		PALETTE.DARK_STEEL,
 		Enum.Material.Metal
 	)
-	-- Inner yoke plate wrapping behind MainRailBeam (clears wall brackets below Y = 9.69)
-	makeLocalPart(
-		baseCF,
-		rollerFolder,
-		"HangerStrapInner",
-		Vector3.new(0.38, 0.44, 0.08),
-		CFrame.new(carriageX, ROLLER_CENTER_Y, LEAF_CENTER_Z + 0.16),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
-	-- Bridge cap tying outer and inner yoke plates above the wheel
-	makeLocalPart(
-		baseCF,
-		rollerFolder,
-		"YokeTopCap",
-		Vector3.new(0.42, 0.08, 0.42),
-		CFrame.new(carriageX, ROLLER_CENTER_Y + ROLLER_DIAMETER / 2 + 0.06, LEAF_CENTER_Z),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal
-	)
-	-- Welded spacer plate resting flat against the top steel rail
-	makeLocalPart(
-		baseCF,
-		rollerFolder,
-		"StrapMountPlate",
-		Vector3.new(0.56, 0.34, 0.05),
-		CFrame.new(carriageX, 8.82, LEAF_CENTER_Z - 0.16),
-		PALETTE.RUST_DARK,
-		Enum.Material.Slate
-	)
-	buildBoltCluster(
-		baseCF,
-		rollerFolder,
-		"StrapBolt",
-		carriageX,
-		8.82,
-		LEAF_CENTER_Z - 0.20,
-		0.18,
-		0.09,
-		0.032,
-		PALETTE.DARK_STEEL
-	)
+	if isFull then
+		-- Inner yoke plate wrapping behind MainRailBeam (clears wall brackets below Y = 9.69)
+		makeLocalPart(
+			baseCF,
+			rollerFolder,
+			"HangerStrapInner",
+			Vector3.new(0.38, 0.44, 0.08),
+			CFrame.new(carriageX, ROLLER_CENTER_Y, LEAF_CENTER_Z + 0.16),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Metal
+		)
+		-- Bridge cap tying outer and inner yoke plates above the wheel
+		makeLocalPart(
+			baseCF,
+			rollerFolder,
+			"YokeTopCap",
+			Vector3.new(0.42, 0.08, 0.42),
+			CFrame.new(carriageX, ROLLER_CENTER_Y + ROLLER_DIAMETER / 2 + 0.06, LEAF_CENTER_Z),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Metal
+		)
+		-- Welded spacer plate resting flat against the top steel rail
+		makeLocalPart(
+			baseCF,
+			rollerFolder,
+			"StrapMountPlate",
+			Vector3.new(0.56, 0.34, 0.05),
+			CFrame.new(carriageX, 8.82, LEAF_CENTER_Z - 0.16),
+			PALETTE.RUST_DARK,
+			Enum.Material.Slate
+		)
+		buildBoltCluster(
+			baseCF,
+			rollerFolder,
+			"StrapBolt",
+			carriageX,
+			8.82,
+			LEAF_CENTER_Z - 0.20,
+			0.18,
+			0.09,
+			0.032,
+			PALETTE.DARK_STEEL
+		)
+	end
 
 	-- Cast-iron cylindrical roller wheel (axle along Z -> rotate Y by 90 deg)
 	-- Bottom edge sits EXACTLY at RAIL_TOP_Y = 9.69 with zero gap/overlap!
@@ -848,28 +899,31 @@ local function buildRollerCarriage(baseCF: CFrame, leaf: Model, index: number, c
 		Enum.Material.Metal,
 		{ shape = Enum.PartType.Cylinder }
 	)
-	-- Inner wheel hub rim
-	makeLocalPart(
-		baseCF,
-		rollerFolder,
-		"RollerHub",
-		Vector3.new(0.24, 0.16, 0.16),
-		CFrame.new(carriageX, ROLLER_CENTER_Y, LEAF_CENTER_Z) * CFrame.Angles(0, math.rad(90), 0),
-		PALETTE.RUST_DARK,
-		Enum.Material.Slate,
-		{ shape = Enum.PartType.Cylinder, castShadow = false }
-	)
-	-- Axle bolt & hex nut on exterior yoke face
-	makeBolt(
-		baseCF,
-		rollerFolder,
-		"AxleNut",
-		Vector3.new(carriageX, ROLLER_CENTER_Y, LEAF_CENTER_Z - 0.22),
-		0.055,
-		0.06,
-		"Z",
-		PALETTE.CHIPPED_STEEL
-	)
+	if isFull then
+		-- Inner wheel hub rim
+		makeLocalPart(
+			baseCF,
+			rollerFolder,
+			"RollerHub",
+			Vector3.new(0.24, 0.16, 0.16),
+			CFrame.new(carriageX, ROLLER_CENTER_Y, LEAF_CENTER_Z)
+				* CFrame.Angles(0, math.rad(90), 0),
+			PALETTE.RUST_DARK,
+			Enum.Material.Slate,
+			{ shape = Enum.PartType.Cylinder, castShadow = false }
+		)
+		-- Axle bolt & hex nut on exterior yoke face
+		makeBolt(
+			baseCF,
+			rollerFolder,
+			"AxleNut",
+			Vector3.new(carriageX, ROLLER_CENTER_Y, LEAF_CENTER_Z - 0.22),
+			0.055,
+			0.06,
+			"Z",
+			PALETTE.CHIPPED_STEEL
+		)
+	end
 end
 
 local function buildFoodDeliverySlot(baseCF: CFrame, leaf: Model)
@@ -1027,7 +1081,7 @@ local function buildFoodDeliverySlot(baseCF: CFrame, leaf: Model)
 	)
 end
 
-local function buildLockAndHandles(baseCF: CFrame, leaf: Model, slideDir: number)
+local function buildLockAndHandles(baseCF: CFrame, leaf: Model, slideDir: number, isFull: boolean)
 	local lockFolder = Instance.new("Folder")
 	lockFolder.Name = "LockAssembly"
 	lockFolder.Parent = leaf
@@ -1043,87 +1097,89 @@ local function buildLockAndHandles(baseCF: CFrame, leaf: Model, slideDir: number
 		PALETTE.DARK_STEEL,
 		Enum.Material.Metal
 	)
-	-- Rust weld border plate along inner edge of lock housing
-	makeLocalPart(
-		baseCF,
-		lockFolder,
-		"LockWeldTrim",
-		Vector3.new(0.08, 1.24, 0.44),
-		CFrame.new(lockX + 0.42 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z),
-		PALETTE.RUST_DARK,
-		Enum.Material.Slate,
-		{ castShadow = false }
-	)
-	-- 4 hex mounting bolts on exterior and interior lockbox faces
-	buildBoltCluster(
-		baseCF,
-		lockFolder,
-		"LockBoltExt",
-		lockX,
-		MID_BEAM_Y,
-		LEAF_CENTER_Z - 0.22,
-		0.31,
-		0.46,
-		0.036,
-		PALETTE.RUST_DARK
-	)
-	buildBoltCluster(
-		baseCF,
-		lockFolder,
-		"LockBoltInt",
-		lockX,
-		MID_BEAM_Y,
-		LEAF_CENTER_Z + 0.22,
-		0.31,
-		0.46,
-		0.036,
-		PALETTE.RUST_DARK
-	)
+	if isFull then
+		-- Rust weld border plate along inner edge of lock housing
+		makeLocalPart(
+			baseCF,
+			lockFolder,
+			"LockWeldTrim",
+			Vector3.new(0.08, 1.24, 0.44),
+			CFrame.new(lockX + 0.42 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z),
+			PALETTE.RUST_DARK,
+			Enum.Material.Slate,
+			{ castShadow = false }
+		)
+		-- 4 hex mounting bolts on exterior and interior lockbox faces
+		buildBoltCluster(
+			baseCF,
+			lockFolder,
+			"LockBoltExt",
+			lockX,
+			MID_BEAM_Y,
+			LEAF_CENTER_Z - 0.22,
+			0.31,
+			0.46,
+			0.036,
+			PALETTE.RUST_DARK
+		)
+		buildBoltCluster(
+			baseCF,
+			lockFolder,
+			"LockBoltInt",
+			lockX,
+			MID_BEAM_Y,
+			LEAF_CENTER_Z + 0.22,
+			0.31,
+			0.46,
+			0.036,
+			PALETTE.RUST_DARK
+		)
 
-	-- Exterior scratched keyhole escutcheon plate & recessed cylinder
-	makeLocalPart(
-		baseCF,
-		lockFolder,
-		"KeyholePlate",
-		Vector3.new(0.34, 0.48, 0.035),
-		CFrame.new(lockX - 0.06 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z - 0.225),
-		PALETTE.CHIPPED_STEEL,
-		Enum.Material.Metal,
-		{ castShadow = false }
-	)
-	makeLocalPart(
-		baseCF,
-		lockFolder,
-		"KeyCylinder",
-		Vector3.new(0.04, 0.16, 0.16),
-		CFrame.new(lockX - 0.06 * slideDir, MID_BEAM_Y + 0.04, LEAF_CENTER_Z - 0.245)
-			* CFrame.Angles(0, math.rad(90), 0),
-		PALETTE.DARK_STEEL,
-		Enum.Material.Metal,
-		{ shape = Enum.PartType.Cylinder, castShadow = false }
-	)
-	makeLocalPart(
-		baseCF,
-		lockFolder,
-		"KeySlot",
-		Vector3.new(0.03, 0.11, 0.02),
-		CFrame.new(lockX - 0.06 * slideDir, MID_BEAM_Y + 0.03, LEAF_CENTER_Z - 0.268),
-		PALETTE.KEYHOLE_VOID,
-		Enum.Material.SmoothPlastic,
-		{ castShadow = false }
-	)
-	-- Scratches around the frequently contacted keyhole
-	makeLocalPart(
-		baseCF,
-		lockFolder,
-		"KeyScratch",
-		Vector3.new(0.22, 0.04, 0.015),
-		CFrame.new(lockX + 0.02 * slideDir, MID_BEAM_Y - 0.10, LEAF_CENTER_Z - 0.245)
-			* CFrame.Angles(0, 0, math.rad(14)),
-		PALETTE.CHIPPED_STEEL,
-		Enum.Material.Metal,
-		{ castShadow = false }
-	)
+		-- Exterior scratched keyhole escutcheon plate & recessed cylinder
+		makeLocalPart(
+			baseCF,
+			lockFolder,
+			"KeyholePlate",
+			Vector3.new(0.34, 0.48, 0.035),
+			CFrame.new(lockX - 0.06 * slideDir, MID_BEAM_Y, LEAF_CENTER_Z - 0.225),
+			PALETTE.CHIPPED_STEEL,
+			Enum.Material.Metal,
+			{ castShadow = false }
+		)
+		makeLocalPart(
+			baseCF,
+			lockFolder,
+			"KeyCylinder",
+			Vector3.new(0.04, 0.16, 0.16),
+			CFrame.new(lockX - 0.06 * slideDir, MID_BEAM_Y + 0.04, LEAF_CENTER_Z - 0.245)
+				* CFrame.Angles(0, math.rad(90), 0),
+			PALETTE.DARK_STEEL,
+			Enum.Material.Metal,
+			{ shape = Enum.PartType.Cylinder, castShadow = false }
+		)
+		makeLocalPart(
+			baseCF,
+			lockFolder,
+			"KeySlot",
+			Vector3.new(0.03, 0.11, 0.02),
+			CFrame.new(lockX - 0.06 * slideDir, MID_BEAM_Y + 0.03, LEAF_CENTER_Z - 0.268),
+			PALETTE.KEYHOLE_VOID,
+			Enum.Material.SmoothPlastic,
+			{ castShadow = false }
+		)
+		-- Scratches around the frequently contacted keyhole
+		makeLocalPart(
+			baseCF,
+			lockFolder,
+			"KeyScratch",
+			Vector3.new(0.22, 0.04, 0.015),
+			CFrame.new(lockX + 0.02 * slideDir, MID_BEAM_Y - 0.10, LEAF_CENTER_Z - 0.245)
+				* CFrame.Angles(0, 0, math.rad(14)),
+			PALETTE.CHIPPED_STEEL,
+			Enum.Material.Metal,
+			{ castShadow = false }
+		)
+	end
 
 	-- Animated Deadbolt (direct child of MovingLeaf so PrisonCellDoorService can find & retract it)
 	-- When Locked, it extends past the leading stile (-2.62) into the StrikeJambReceiver keeper pocket!
@@ -1157,33 +1213,40 @@ local function buildLockAndHandles(baseCF: CFrame, leaf: Model, slideDir: number
 			Enum.Material.Metal,
 			false
 		)
-		-- Top & bottom welded mounting standoffs and flange plates
-		for _, sy in { -0.40, 0.40 } do
-			makeLocalPart(
-				baseCF,
-				lockFolder,
-				`HandleStand_{label}_{sy}`,
-				Vector3.new(0.08, 0.08, 0.20),
-				CFrame.new(handleX, MID_BEAM_Y + sy, (zFace + zGrip) / 2),
-				PALETTE.DARK_STEEL,
-				Enum.Material.Metal,
-				{ castShadow = false }
-			)
-			makeLocalPart(
-				baseCF,
-				lockFolder,
-				`HandleFlange_{label}_{sy}`,
-				Vector3.new(0.22, 0.20, 0.04),
-				CFrame.new(handleX, MID_BEAM_Y + sy, zFace + side * 0.02),
-				PALETTE.DARK_STEEL,
-				Enum.Material.Metal,
-				{ castShadow = false }
-			)
+		if isFull then
+			-- Top & bottom welded mounting standoffs and flange plates
+			for _, sy in { -0.40, 0.40 } do
+				makeLocalPart(
+					baseCF,
+					lockFolder,
+					`HandleStand_{label}_{sy}`,
+					Vector3.new(0.08, 0.08, 0.20),
+					CFrame.new(handleX, MID_BEAM_Y + sy, (zFace + zGrip) / 2),
+					PALETTE.DARK_STEEL,
+					Enum.Material.Metal,
+					{ castShadow = false }
+				)
+				makeLocalPart(
+					baseCF,
+					lockFolder,
+					`HandleFlange_{label}_{sy}`,
+					Vector3.new(0.22, 0.20, 0.04),
+					CFrame.new(handleX, MID_BEAM_Y + sy, zFace + side * 0.02),
+					PALETTE.DARK_STEEL,
+					Enum.Material.Metal,
+					{ castShadow = false }
+				)
+			end
 		end
 	end
 end
 
-local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): Model
+local function buildMovingLeaf(
+	baseCF: CFrame,
+	model: Model,
+	slideDir: number,
+	isFull: boolean
+): Model
 	local leaf = Instance.new("Model")
 	leaf.Name = "MovingLeaf"
 	leaf.Parent = model
@@ -1261,32 +1324,34 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 		Enum.Material.Slate
 	)
 
-	-- Corner weld seam beads & bolted gusset plates on all 4 corners (front & back)
-	for _, sx in { -1, 1 } do
-		for _, sy in { -1, 1 } do
-			local cx = sx * (STILE_CENTER_X - 0.14)
-			local cy = if sy > 0 then TOP_RAIL_BOTTOM_Y + 0.08 else LEAF_BOTTOM_Y + 0.28
-			for _, fz in { -1, 1 } do
-				makeLocalPart(
-					baseCF,
-					frameFolder,
-					`CornerGusset_{sx}_{sy}_{fz}`,
-					Vector3.new(0.46, 0.42, 0.03),
-					CFrame.new(cx, cy, LEAF_CENTER_Z + fz * (FRAME_DEPTH / 2 + 0.015)),
-					PALETTE.RUST_DARK,
-					Enum.Material.Slate,
-					{ castShadow = false }
-				)
-				makeBolt(
-					baseCF,
-					frameFolder,
-					`CornerBolt_{sx}_{sy}_{fz}`,
-					Vector3.new(cx + sx * 0.12, cy + sy * 0.10, LEAF_CENTER_Z + fz * 0.175),
-					0.032,
-					0.035,
-					"Z",
-					PALETTE.DARK_STEEL
-				)
+	if isFull then
+		-- Corner weld seam beads & bolted gusset plates on all 4 corners (front & back)
+		for _, sx in { -1, 1 } do
+			for _, sy in { -1, 1 } do
+				local cx = sx * (STILE_CENTER_X - 0.14)
+				local cy = if sy > 0 then TOP_RAIL_BOTTOM_Y + 0.08 else LEAF_BOTTOM_Y + 0.28
+				for _, fz in { -1, 1 } do
+					makeLocalPart(
+						baseCF,
+						frameFolder,
+						`CornerGusset_{sx}_{sy}_{fz}`,
+						Vector3.new(0.46, 0.42, 0.03),
+						CFrame.new(cx, cy, LEAF_CENTER_Z + fz * (FRAME_DEPTH / 2 + 0.015)),
+						PALETTE.RUST_DARK,
+						Enum.Material.Slate,
+						{ castShadow = false }
+					)
+					makeBolt(
+						baseCF,
+						frameFolder,
+						`CornerBolt_{sx}_{sy}_{fz}`,
+						Vector3.new(cx + sx * 0.12, cy + sy * 0.10, LEAF_CENTER_Z + fz * 0.175),
+						0.032,
+						0.035,
+						"Z",
+						PALETTE.DARK_STEEL
+					)
+				end
 			end
 		end
 	end
@@ -1304,60 +1369,59 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 		PALETTE.PAINTED_STEEL,
 		Enum.Material.Metal
 	)
-	-- Moisture & floor grime band across bottom half of kickplate
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"KickplateGrime",
-		Vector3.new(INNER_OPENING_WIDTH, 0.48, 0.155),
-		CFrame.new(0, kickBottom + 0.24, LEAF_CENTER_Z),
-		PALETTE.GRIME_STEEL,
-		Enum.Material.Slate,
-		{ castShadow = false }
-	)
-	-- Localized rust & chipped paint patches on kickplate (subtle, non-glowing)
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"KickplateRust_L",
-		Vector3.new(0.92, 0.34, 0.018),
-		CFrame.new(-1.32, kickBottom + 0.56, LEAF_CENTER_Z - 0.08),
-		PALETTE.RUST_DARK,
-		Enum.Material.Slate,
-		{ castShadow = false }
-	)
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"KickplateRust_R",
-		Vector3.new(0.48, 0.26, 0.018),
-		CFrame.new(1.56, kickBottom + 0.52, LEAF_CENTER_Z - 0.08),
-		PALETTE.RUST_MUTED,
-		Enum.Material.Slate,
-		{ castShadow = false }
-	)
-	makeLocalPart(
-		baseCF,
-		frameFolder,
-		"KickplateChip_R",
-		Vector3.new(0.55, 0.16, 0.018),
-		CFrame.new(0.95, kickBottom + 0.72, LEAF_CENTER_Z - 0.08),
-		PALETTE.CHIPPED_STEEL,
-		Enum.Material.Metal,
-		{ castShadow = false }
-	)
-	-- Horizontal rivets along kickplate upper seam
-	for rx = -2.0, 2.0, 0.5 do
-		makeBolt(
+	if isFull then
+		makeLocalPart(
 			baseCF,
 			frameFolder,
-			`KickRivet_{rx}`,
-			Vector3.new(rx, KICKPLATE_TOP_Y - 0.09, LEAF_CENTER_Z - 0.085),
-			0.025,
-			0.03,
-			"Z",
-			PALETTE.DARK_STEEL
+			"KickplateGrime",
+			Vector3.new(INNER_OPENING_WIDTH, 0.48, 0.155),
+			CFrame.new(0, kickBottom + 0.24, LEAF_CENTER_Z),
+			PALETTE.GRIME_STEEL,
+			Enum.Material.Slate,
+			{ castShadow = false }
 		)
+		makeLocalPart(
+			baseCF,
+			frameFolder,
+			"KickplateRust_L",
+			Vector3.new(0.92, 0.34, 0.018),
+			CFrame.new(-1.32, kickBottom + 0.56, LEAF_CENTER_Z - 0.08),
+			PALETTE.RUST_DARK,
+			Enum.Material.Slate,
+			{ castShadow = false }
+		)
+		makeLocalPart(
+			baseCF,
+			frameFolder,
+			"KickplateRust_R",
+			Vector3.new(0.48, 0.26, 0.018),
+			CFrame.new(1.56, kickBottom + 0.52, LEAF_CENTER_Z - 0.08),
+			PALETTE.RUST_MUTED,
+			Enum.Material.Slate,
+			{ castShadow = false }
+		)
+		makeLocalPart(
+			baseCF,
+			frameFolder,
+			"KickplateChip_R",
+			Vector3.new(0.55, 0.16, 0.018),
+			CFrame.new(0.95, kickBottom + 0.72, LEAF_CENTER_Z - 0.08),
+			PALETTE.CHIPPED_STEEL,
+			Enum.Material.Metal,
+			{ castShadow = false }
+		)
+		for rx = -2.0, 2.0, 0.5 do
+			makeBolt(
+				baseCF,
+				frameFolder,
+				`KickRivet_{rx}`,
+				Vector3.new(rx, KICKPLATE_TOP_Y - 0.09, LEAF_CENTER_Z - 0.085),
+				0.025,
+				0.03,
+				"Z",
+				PALETTE.DARK_STEEL
+			)
+		end
 	end
 
 	-- 3 horizontal reinforcement beams with welded end collars & hex bolts
@@ -1376,44 +1440,44 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 			PALETTE.PAINTED_STEEL_ALT,
 			Enum.Material.Metal
 		)
-		-- Subtle chipped steel wear along upper edge
-		makeLocalPart(
-			baseCF,
-			frameFolder,
-			`{b.name}_Wear`,
-			Vector3.new(INNER_OPENING_WIDTH - 0.4, 0.03, 0.02),
-			CFrame.new(0, b.y + b.h / 2 - 0.02, LEAF_CENTER_Z - 0.125),
-			PALETTE.CHIPPED_STEEL,
-			Enum.Material.Metal,
-			{ castShadow = false }
-		)
-		-- Welded end collars & rivets joining beam to left/right stiles
-		for _, sx in { -1, 1 } do
+		if isFull then
 			makeLocalPart(
 				baseCF,
 				frameFolder,
-				`{b.name}_Collar_{sx}`,
-				Vector3.new(0.18, b.h + 0.08, 0.27),
-				CFrame.new(sx * (INNER_OPENING_WIDTH / 2 - 0.09), b.y, LEAF_CENTER_Z),
-				PALETTE.RUST_DARK,
-				Enum.Material.Slate,
+				`{b.name}_Wear`,
+				Vector3.new(INNER_OPENING_WIDTH - 0.4, 0.03, 0.02),
+				CFrame.new(0, b.y + b.h / 2 - 0.02, LEAF_CENTER_Z - 0.125),
+				PALETTE.CHIPPED_STEEL,
+				Enum.Material.Metal,
 				{ castShadow = false }
 			)
-			makeBolt(
-				baseCF,
-				frameFolder,
-				`{b.name}_Bolt_{sx}`,
-				Vector3.new(sx * (INNER_OPENING_WIDTH / 2 - 0.09), b.y, LEAF_CENTER_Z - 0.145),
-				0.028,
-				0.03,
-				"Z",
-				PALETTE.DARK_STEEL
-			)
+			for _, sx in { -1, 1 } do
+				makeLocalPart(
+					baseCF,
+					frameFolder,
+					`{b.name}_Collar_{sx}`,
+					Vector3.new(0.18, b.h + 0.08, 0.27),
+					CFrame.new(sx * (INNER_OPENING_WIDTH / 2 - 0.09), b.y, LEAF_CENTER_Z),
+					PALETTE.RUST_DARK,
+					Enum.Material.Slate,
+					{ castShadow = false }
+				)
+				makeBolt(
+					baseCF,
+					frameFolder,
+					`{b.name}_Bolt_{sx}`,
+					Vector3.new(sx * (INNER_OPENING_WIDTH / 2 - 0.09), b.y, LEAF_CENTER_Z - 0.145),
+					0.028,
+					0.03,
+					"Z",
+					PALETTE.DARK_STEEL
+				)
+			end
 		end
 	end
 
 	-- 7 evenly spaced cylindrical vertical steel bars
-	-- Center 3 bars (X = -0.60, 0, +0.60) stop cleanly outside the food delivery slot (Y: 3.10..4.25)!
+	-- In Full mode, center 3 bars stop outside the food delivery slot; in Standard mode all 7 run straight.
 	local barsFolder = Instance.new("Folder")
 	barsFolder.Name = "VerticalBars"
 	barsFolder.Parent = leaf
@@ -1421,7 +1485,7 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 	local barXs = { -1.80, -1.20, -0.60, 0.00, 0.60, 1.20, 1.80 }
 	local barSegments: { { x: number, y0: number, y1: number, id: string } } = {}
 	for i, bx in barXs do
-		if math.abs(bx) <= 0.65 then
+		if isFull and math.abs(bx) <= 0.65 then
 			table.insert(barSegments, {
 				x = bx,
 				y0 = KICKPLATE_TOP_Y,
@@ -1458,59 +1522,63 @@ local function buildMovingLeaf(baseCF: CFrame, model: Model, slideDir: number): 
 			Enum.Material.Metal
 		)
 
-		-- Circular weld collars at top & bottom junctions of each bar segment
-		for _, jy in { seg.y0 + 0.035, seg.y1 - 0.035 } do
-			makeVerticalCylinder(
-				baseCF,
-				barsFolder,
-				`{seg.id}_Weld_{string.format("%.2f", jy)}`,
-				Vector3.new(seg.x, jy, LEAF_CENTER_Z),
-				0.07,
-				BAR_DIAMETER + 0.06,
-				PALETTE.RUST_DARK,
-				Enum.Material.Slate,
-				false
-			)
-		end
-
-		-- Weld collars where bars intersect the horizontal reinforcement beams
-		for _, beamY in { LOWER_BEAM_Y, MID_BEAM_Y, UPPER_BEAM_Y } do
-			if beamY > seg.y0 + 0.15 and beamY < seg.y1 - 0.15 then
+		if isFull then
+			-- Circular weld collars at top & bottom junctions of each bar segment
+			for _, jy in { seg.y0 + 0.035, seg.y1 - 0.035 } do
 				makeVerticalCylinder(
 					baseCF,
 					barsFolder,
-					`{seg.id}_BeamWeld_{string.format("%.1f", beamY)}`,
-					Vector3.new(seg.x, beamY, LEAF_CENTER_Z),
-					0.08,
+					`{seg.id}_Weld_{string.format("%.2f", jy)}`,
+					Vector3.new(seg.x, jy, LEAF_CENTER_Z),
+					0.07,
 					BAR_DIAMETER + 0.06,
 					PALETTE.RUST_DARK,
 					Enum.Material.Slate,
 					false
 				)
 			end
-		end
 
-		-- Subtle rubbed bare-metal grip wear on frequently grabbed bars at chest height
-		if seg.y1 > 5.8 and (math.abs(seg.x) <= 0.65 or seg.x == -1.20) then
-			makeVerticalCylinder(
-				baseCF,
-				barsFolder,
-				`{seg.id}_GripWear`,
-				Vector3.new(seg.x, 5.05, LEAF_CENTER_Z),
-				0.78,
-				BAR_DIAMETER + 0.005,
-				Color3.fromRGB(64, 68, 69),
-				Enum.Material.Metal,
-				false
-			)
+			-- Weld collars where bars intersect the horizontal reinforcement beams
+			for _, beamY in { LOWER_BEAM_Y, MID_BEAM_Y, UPPER_BEAM_Y } do
+				if beamY > seg.y0 + 0.15 and beamY < seg.y1 - 0.15 then
+					makeVerticalCylinder(
+						baseCF,
+						barsFolder,
+						`{seg.id}_BeamWeld_{string.format("%.1f", beamY)}`,
+						Vector3.new(seg.x, beamY, LEAF_CENTER_Z),
+						0.08,
+						BAR_DIAMETER + 0.06,
+						PALETTE.RUST_DARK,
+						Enum.Material.Slate,
+						false
+					)
+				end
+			end
+
+			-- Subtle rubbed bare-metal grip wear on frequently grabbed bars at chest height
+			if seg.y1 > 5.8 and (math.abs(seg.x) <= 0.65 or seg.x == -1.20) then
+				makeVerticalCylinder(
+					baseCF,
+					barsFolder,
+					`{seg.id}_GripWear`,
+					Vector3.new(seg.x, 5.05, LEAF_CENTER_Z),
+					0.78,
+					BAR_DIAMETER + 0.005,
+					Color3.fromRGB(64, 68, 69),
+					Enum.Material.Metal,
+					false
+				)
+			end
 		end
 	end
 
-	-- Hinged food delivery slot, mechanical lock housing, deadbolt, handles, and overhead rollers
-	buildFoodDeliverySlot(baseCF, leaf)
-	buildLockAndHandles(baseCF, leaf, slideDir)
-	buildRollerCarriage(baseCF, leaf, 1, -1.75)
-	buildRollerCarriage(baseCF, leaf, 2, 1.75)
+	-- Hinged food delivery slot (Full only), mechanical lock housing, deadbolt, handles, and overhead rollers
+	if isFull then
+		buildFoodDeliverySlot(baseCF, leaf)
+	end
+	buildLockAndHandles(baseCF, leaf, slideDir, isFull)
+	buildRollerCarriage(baseCF, leaf, 1, -1.75, isFull)
+	buildRollerCarriage(baseCF, leaf, 2, 1.75, isFull)
 
 	return leaf
 end
@@ -1521,6 +1589,8 @@ function PrisonCellDoorBuilder.Build(options: BuildOptions): Model
 	local slideDir = PrisonCellDoorState.NormalizeDirection(options.slideDirection)
 	local cellNumber = options.cellNumber or Defaults.CellNumber
 	local locked = if options.locked ~= nil then options.locked else Defaults.Locked
+	local detailLevel = PrisonCellDoorState.NormalizeDetailLevel(options.detailLevel)
+	local isFull = detailLevel == PrisonCellDoorState.DetailLevels.Full
 
 	local model = Instance.new("Model")
 	model.Name = options.name or `PrisonCellDoor_{cellNumber}`
@@ -1529,9 +1599,9 @@ function PrisonCellDoorBuilder.Build(options: BuildOptions): Model
 	stationary.Name = "Stationary"
 	stationary.Parent = model
 
-	buildConcreteFrame(baseCF, stationary, slideDir, cellNumber)
-	buildStrikeJambReceiver(baseCF, stationary, slideDir)
-	buildOverheadRailAssembly(baseCF, stationary, slideDir)
+	buildConcreteFrame(baseCF, stationary, slideDir, cellNumber, isFull)
+	buildStrikeJambReceiver(baseCF, stationary, slideDir, isFull)
+	buildOverheadRailAssembly(baseCF, stationary, slideDir, isFull)
 
 	-- Invisible obstruction detection volume spanning the clear doorway + leaf slide plane
 	makeLocalPart(
@@ -1557,8 +1627,9 @@ function PrisonCellDoorBuilder.Build(options: BuildOptions): Model
 		{ transparency = 1, castShadow = false }
 	)
 
-	local leaf = buildMovingLeaf(baseCF, model, slideDir)
+	local leaf = buildMovingLeaf(baseCF, model, slideDir, isFull)
 	model.PrimaryPart = leaf.PrimaryPart
+	model:SetAttribute(Attr.DetailLevel, detailLevel)
 
 	-- Configure all door attributes cleanly
 	model:SetAttribute(Attr.DoorId, options.doorId or model.Name)

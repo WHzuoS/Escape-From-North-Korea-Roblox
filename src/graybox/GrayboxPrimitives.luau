@@ -17,8 +17,11 @@ export type PartProps = {
 	position: Vector3?,
 	color: Color3?,
 	material: Enum.Material?,
+	materialVariant: string?,
 	transparency: number?,
 	canCollide: boolean?,
+	canQuery: boolean?,
+	canTouch: boolean?,
 	anchored: boolean?,
 	castShadow: boolean?,
 	shape: Enum.PartType?,
@@ -39,6 +42,10 @@ export type RoomOpenings = {
 	plusZ: DoorOpening?,
 	omitFloor: boolean?,
 	omitCeiling: boolean?,
+	wallMaterial: Enum.Material?,
+	floorMaterial: Enum.Material?,
+	ceilingMaterial: Enum.Material?,
+	wallMaterialVariant: string?,
 }
 
 local GrayboxPrimitives = {}
@@ -57,9 +64,18 @@ function GrayboxPrimitives.MakePart(props: PartProps): Part
 	end
 	part.Color = props.color or Color3.fromRGB(163, 162, 165)
 	part.Material = props.material or Enum.Material.SmoothPlastic
+	if props.materialVariant ~= nil and props.materialVariant ~= "" then
+		part.MaterialVariant = props.materialVariant
+	end
 	part.Transparency = props.transparency or 0
 	part.Anchored = if props.anchored ~= nil then props.anchored else true
 	part.CanCollide = if props.canCollide ~= nil then props.canCollide else true
+	if props.canQuery ~= nil then
+		part.CanQuery = props.canQuery
+	end
+	if props.canTouch ~= nil then
+		part.CanTouch = props.canTouch
+	end
 	if props.castShadow ~= nil then
 		part.CastShadow = props.castShadow
 	end
@@ -96,7 +112,9 @@ local function buildWallAlongAxis(
 	thickness: number,
 	alongX: boolean,
 	color: Color3,
-	opening: DoorOpening?
+	opening: DoorOpening?,
+	wallMaterial: Enum.Material,
+	wallMaterialVariant: string?
 )
 	if opening ~= nil and opening.fullOpen == true then
 		return
@@ -127,7 +145,8 @@ local function buildWallAlongAxis(
 			position = pos,
 			size = size,
 			color = color,
-			material = Enum.Material.Concrete,
+			material = wallMaterial,
+			materialVariant = wallMaterialVariant,
 			parent = parent,
 		})
 	end
@@ -187,6 +206,9 @@ function GrayboxPrimitives.MakeRoom(
 	local resolvedCeilingColor = Color3.fromRGB(70, 72, 78)
 
 	local opts: RoomOpenings = openings or {}
+	local resolvedWallMaterial = opts.wallMaterial or Enum.Material.Concrete
+	local resolvedFloorMaterial = opts.floorMaterial or Enum.Material.Concrete
+	local resolvedCeilingMaterial = opts.ceilingMaterial or Enum.Material.Concrete
 
 	local extendMinusX = if opts.minusX ~= nil and opts.minusX.fullOpen then 0 else WALL_THICKNESS
 	local extendPlusX = if opts.plusX ~= nil and opts.plusX.fullOpen then 0 else WALL_THICKNESS
@@ -204,7 +226,7 @@ function GrayboxPrimitives.MakeRoom(
 			position = Vector3.new(slabCenterX, floorY - FLOOR_THICKNESS / 2, slabCenterZ),
 			size = Vector3.new(slabSizeX, FLOOR_THICKNESS, slabSizeZ),
 			color = resolvedFloorColor,
-			material = Enum.Material.Concrete,
+			material = resolvedFloorMaterial,
 			parent = model,
 		})
 	end
@@ -215,7 +237,7 @@ function GrayboxPrimitives.MakeRoom(
 			position = Vector3.new(slabCenterX, ceilY + WALL_THICKNESS / 2, slabCenterZ),
 			size = Vector3.new(slabSizeX, WALL_THICKNESS, slabSizeZ),
 			color = resolvedCeilingColor,
-			material = Enum.Material.Concrete,
+			material = resolvedCeilingMaterial,
 			parent = model,
 		})
 	end
@@ -229,7 +251,9 @@ function GrayboxPrimitives.MakeRoom(
 		WALL_THICKNESS,
 		true,
 		resolvedWallColor,
-		opts.minusZ
+		opts.minusZ,
+		resolvedWallMaterial,
+		opts.wallMaterialVariant
 	)
 
 	buildWallAlongAxis(
@@ -241,7 +265,9 @@ function GrayboxPrimitives.MakeRoom(
 		WALL_THICKNESS,
 		true,
 		resolvedWallColor,
-		opts.plusZ
+		opts.plusZ,
+		resolvedWallMaterial,
+		opts.wallMaterialVariant
 	)
 
 	buildWallAlongAxis(
@@ -253,7 +279,9 @@ function GrayboxPrimitives.MakeRoom(
 		WALL_THICKNESS,
 		false,
 		resolvedWallColor,
-		opts.minusX
+		opts.minusX,
+		resolvedWallMaterial,
+		opts.wallMaterialVariant
 	)
 
 	buildWallAlongAxis(
@@ -265,7 +293,9 @@ function GrayboxPrimitives.MakeRoom(
 		WALL_THICKNESS,
 		false,
 		resolvedWallColor,
-		opts.plusX
+		opts.plusX,
+		resolvedWallMaterial,
+		opts.wallMaterialVariant
 	)
 
 	return model
@@ -318,16 +348,16 @@ function GrayboxPrimitives.MakeCheckpointPad(
 		name = `Checkpoint_{checkpointId}`,
 		position = position,
 		size = padSize,
-		color = Color3.fromRGB(46, 182, 122),
-		material = Enum.Material.SmoothPlastic,
+		color = Color3.fromRGB(58, 128, 96),
+		material = Enum.Material.Concrete,
 		transparency = 0,
 		canCollide = true,
 		parent = parent,
 	})
 
 	local padLight = Instance.new("PointLight")
-	padLight.Brightness = 0.45
-	padLight.Range = 8
+	padLight.Brightness = 0.18
+	padLight.Range = 6
 	padLight.Color = Color3.fromRGB(75, 220, 150)
 	padLight.Parent = pad
 
@@ -361,14 +391,19 @@ function GrayboxPrimitives.MakeSpawnPad(
 	spawnLocation.Size = size or Vector3.new(6, 0.3, 6)
 	spawnLocation.Position = position
 	spawnLocation.Anchored = true
-	spawnLocation.CanCollide = true
+	spawnLocation.CanCollide = false
 	spawnLocation.Neutral = true
 	spawnLocation.Enabled = chapter == "Chapter1"
 	spawnLocation.Color = Color3.fromRGB(70, 145, 220)
+	spawnLocation.Transparency = 1
 	spawnLocation.Material = Enum.Material.SmoothPlastic
 	spawnLocation.TopSurface = Enum.SurfaceType.Smooth
 	spawnLocation.BottomSurface = Enum.SurfaceType.Smooth
 	spawnLocation.Duration = 0
+	local defaultDecal = spawnLocation:FindFirstChildOfClass("Decal")
+	if defaultDecal ~= nil then
+		defaultDecal:Destroy()
+	end
 	spawnLocation.Parent = parent
 
 	GrayboxPrimitives.TagInstance(spawnLocation, Tags.Names.SpawnPoint, {
@@ -403,7 +438,9 @@ function GrayboxPrimitives.MakeSign(
 	surfaceGui.Face = Enum.NormalId.Front
 	surfaceGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	surfaceGui.PixelsPerStud = 32
+	surfaceGui.LightInfluence = 0.25
 	surfaceGui.AlwaysOnTop = false
+	surfaceGui.MaxDistance = 140
 	surfaceGui.Parent = board
 
 	local label = Instance.new("TextLabel")

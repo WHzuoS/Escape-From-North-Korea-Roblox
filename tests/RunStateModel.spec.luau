@@ -35,7 +35,10 @@ return {
 		assert(#state.participants == 0, "Expected no participants initially")
 		assert(#state.spectators == 0, "Expected no spectators initially")
 		assert(state.highestPartyCheckpoint == "Opening", "Expected Opening checkpoint")
-		assert(state.currentObjectiveId == "SendBaoMessage", "Expected SendBaoMessage objective")
+		assert(
+			state.currentObjectiveId == "CollectComputerParts",
+			"Expected CollectComputerParts objective"
+		)
 		assert(state.activeEncounter == nil, "Expected nil activeEncounter")
 
 		-- Mutate snapshot and verify internal state is untouched.
@@ -121,17 +124,23 @@ return {
 		updated, partyBest = model:SetPlayerCheckpoint(101, "BogusCheckpoint")
 		assert(updated == false and partyBest == false, "Unknown checkpoint must be rejected")
 
-		-- Player 101 advances ahead to PreLaser.
-		updated, partyBest = model:SetPlayerCheckpoint(101, "PreLaser")
+		-- Player 101 advances ahead to ControlRoom.
+		updated, partyBest = model:SetPlayerCheckpoint(101, "ControlRoom")
 		assert(updated == true and partyBest == true, "Player 101 should set new party best")
-		assert(model:GetPlayerCheckpoint(101) == "PreLaser", "Player 101 checkpoint updated")
+		assert(model:GetPlayerCheckpoint(101) == "ControlRoom", "Player 101 checkpoint updated")
 		assert(model:GetPlayerCheckpoint(102) == "Opening", "Player 102 remains independent")
-		assert(model:GetHighestPartyCheckpoint() == "PreLaser", "Party best should be PreLaser")
+		assert(
+			model:GetHighestPartyCheckpoint() == "ControlRoom",
+			"Party best should be ControlRoom"
+		)
 
 		-- Player 101 cannot regress to Cell.
 		updated, partyBest = model:SetPlayerCheckpoint(101, "Cell")
 		assert(updated == false and partyBest == false, "Checkpoint must never regress")
-		assert(model:GetPlayerCheckpoint(101) == "PreLaser", "Player 101 must stay at PreLaser")
+		assert(
+			model:GetPlayerCheckpoint(101) == "ControlRoom",
+			"Player 101 must stay at ControlRoom"
+		)
 
 		-- Player 102 advances to Cell (does not beat party best).
 		updated, partyBest = model:SetPlayerCheckpoint(102, "Cell")
@@ -140,7 +149,7 @@ return {
 			"Player 102 advances without beating party best"
 		)
 		assert(model:GetPlayerCheckpoint(102) == "Cell", "Player 102 should be at Cell")
-		assert(model:GetHighestPartyCheckpoint() == "PreLaser", "Party best remains PreLaser")
+		assert(model:GetHighestPartyCheckpoint() == "ControlRoom", "Party best remains ControlRoom")
 
 		-- Player 102 advances to PreRat (beats party best).
 		updated, partyBest = model:SetPlayerCheckpoint(102, "PreRat")
@@ -329,7 +338,10 @@ return {
 		assert(model:GetPartyFlag(ChapterConfig.Flags.HasShard) == false, "Flags cleared")
 		assert(model:GetPlayerCheckpoint(2) == "Opening", "Player checkpoint reset")
 		assert(model:GetHighestPartyCheckpoint() == "Opening", "Party best reset")
-		assert(model:GetObjective() == "SendBaoMessage", "Objective reset to Chapter1 default")
+		assert(
+			model:GetObjective() == "CollectComputerParts",
+			"Objective reset to Chapter1 default"
+		)
 		assert(state.activeEncounter == nil, "Encounter cleared")
 		assertArrayEquals(state.participants, { 2, 3, 4, 5, 6 }, "Spectator 6 promoted on restart")
 		assert(#state.spectators == 0, "No spectators remaining")
@@ -362,6 +374,6 @@ return {
 		assert(ch1RunId == 4, "runId must increment to 4")
 		assert(model:GetState().chapterId == "Chapter1", "Switched back to Chapter1")
 		assert(model:GetHighestPartyCheckpoint() == "Opening", "Reset to Opening")
-		assert(model:GetObjective() == "SendBaoMessage", "Reset to SendBaoMessage")
+		assert(model:GetObjective() == "CollectComputerParts", "Reset to CollectComputerParts")
 	end,
 }

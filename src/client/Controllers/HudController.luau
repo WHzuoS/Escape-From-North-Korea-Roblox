@@ -2,6 +2,8 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ChapterConfig = require(Shared:WaitForChild("ChapterConfig"))
@@ -24,10 +26,36 @@ local GUI_NAME = "EscapeHud"
 
 local screenGui: ScreenGui? = nil
 local currentChapterId: string = ChapterConfig.DefaultChapter
+local lastRunId: number? = nil
+local lastChapterId: string = ChapterConfig.DefaultChapter
 local initialized = false
 local started = false
 local restartPending = false
 local switchPending = false
+
+local function alignCameraToCharacterFacing()
+	local localPlayer = Players.LocalPlayer
+	if localPlayer == nil then
+		return
+	end
+	local character = localPlayer.Character
+	local hrp = if character ~= nil then character:FindFirstChild("HumanoidRootPart") else nil
+	local camera = Workspace.CurrentCamera
+	if hrp == nil or not hrp:IsA("BasePart") or camera == nil then
+		return
+	end
+	local look = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+	if look.Magnitude < 1e-3 then
+		return
+	end
+	look = look.Unit
+	local rootPos = hrp.Position
+	camera.CameraType = Enum.CameraType.Custom
+	camera.CFrame = CFrame.lookAt(
+		rootPos - look * 12 + Vector3.new(0, 5, 0),
+		rootPos + look * 6 + Vector3.new(0, 2, 0)
+	)
+end
 
 local function handleReplayRequested()
 	if restartPending or switchPending then
@@ -169,6 +197,15 @@ function HudController.Start()
 			currentChapterId = payload.chapterId
 		end
 		if payload.phase == "Active" then
+			local runChanged = payload.runId ~= lastRunId
+			local chapterChanged = payload.chapterId ~= lastChapterId
+			lastRunId = payload.runId
+			lastChapterId = currentChapterId
+			if runChanged or chapterChanged then
+				task.delay(0.12, function()
+					RunService.RenderStepped:Once(alignCameraToCharacterFacing)
+				end)
+			end
 			restartPending = false
 			switchPending = false
 			if FinishModal.IsVisible() then

@@ -81,6 +81,7 @@ local ROOT_HEIGHT = 2.6
 local ARENA_WALL_PADDING = 4.5
 local ARENA_ENTRY_MARGIN = 0.75
 local ARENA_EXIT_MARGIN = 1.0
+local ARENA_ENTRY_GRACE_SECONDS = 2.0
 local MIN_LUNGE_DISTANCE = 12.0
 local MAX_LUNGE_DISTANCE = 28.0
 local TELEGRAPH_TRACK_FRACTION = 0.4
@@ -188,8 +189,11 @@ local lungeStartPos = DEFAULT_SPAWN_POS
 local lungeEndPos = DEFAULT_GRATE_POS
 local stunStartPos = DEFAULT_GRATE_POS
 local defeatElapsed = 0
+local defeatAnimDone = false
 local pendingDefeat = false
 local pendingDefeatActorUserId: number? = nil
+local entryGraceActive = false
+local entryGraceRemaining = 0
 
 local activeArenaPlayers: { [number]: boolean } = {}
 local lastBroadcastedPlayerIdsKey = ""
@@ -1316,6 +1320,7 @@ local function enterDefeated(actorUserId: number?)
 	pendingDefeat = false
 	pendingDefeatActorUserId = nil
 	defeatElapsed = 0
+	defeatAnimDone = false
 	setChargeLaneVisible(false, false)
 
 	RunStateService.SetPartyFlag(ChapterConfig.Flags.RatDefeated, actorUserId)
@@ -1339,11 +1344,14 @@ end
 local function resetBossInternal(fireWipeSignal: boolean)
 	pendingDefeat = false
 	pendingDefeatActorUserId = nil
+	entryGraceActive = false
+	entryGraceRemaining = 0
 	bossState = "Idle"
 	bossHits = 0
 	hitsRequired = ChapterConfig.RatHitsRequired
 	stateTimer = 0
 	defeatElapsed = 0
+	defeatAnimDone = false
 	bossPos = spawnPos
 	bossForward = flatUnit(gratePos - spawnPos, Vector3.new(0, 0, 1))
 	lungeStartPos = spawnPos
@@ -1511,6 +1519,27 @@ local function checkLungeCaptures(): boolean
 	return didWipe
 end
 
+local function hasPlayerNearArena(maxHorizDist: number, maxVertDist: number): boolean
+	local maxHorizSq = maxHorizDist * maxHorizDist
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character == nil then
+			continue
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root == nil or not root:IsA("BasePart") then
+			continue
+		end
+		local dx = math.max(0, math.abs(root.Position.X - arenaCenter.X) - arenaHalfSize.X)
+		local dz = math.max(0, math.abs(root.Position.Z - arenaCenter.Z) - arenaHalfSize.Z)
+		local dy = math.max(0, math.abs(root.Position.Y - arenaCenter.Y) - arenaHalfSize.Y)
+		if (dx * dx + dz * dz) <= maxHorizSq and dy <= maxVertDist then
+			return true
+		end
+	end
+	return false
+end
+
 local function onHeartbeat(dt: number)
 	totalTime += dt
 
@@ -1519,16 +1548,20 @@ local function onHeartbeat(dt: number)
 	end
 
 	if bossState == "Defeated" then
+		if defeatAnimDone then
+			return
+		end
 		defeatElapsed = math.min(DEFEAT_SINK_SECONDS, defeatElapsed + dt)
 		updateBossTransform()
+		if defeatElapsed >= DEFEAT_SINK_SECONDS then
+			defeatAnimDone = true
+		end
 		return
 	end
 
 	if RunStateService.GetChapterId() ~= CHAPTER_NAME or RunStateService.GetPhase() ~= "Active" then
 		if bossState ~= "Idle" then
 			RatBossService.ForceReset()
-		else
-			updateBossTransform()
 		end
 		return
 	end
@@ -1539,9 +1572,29 @@ local function onHeartbeat(dt: number)
 
 	if bossState == "Idle" then
 		if activeCount > 0 then
-			enterTelegraphCharge()
+			if not entryGraceActive then
+				entryGraceActive = true
+				entryGraceRemaining = ARENA_ENTRY_GRACE_SECONDS
+			end
+			local _, targetPos = findNearestArenaTarget()
+			if targetPos ~= nil then
+				local desired = flatUnit(targetPos - bossPos, bossForward)
+				bossForward =
+					flatUnit(bossForward:Lerp(desired, math.clamp(dt * 6.0, 0, 1)), desired)
+			end
+			entryGraceRemaining -= dt
+			if entryGraceRemaining <= 0 then
+				entryGraceActive = false
+				enterTelegraphCharge()
+			end
+			updateBossTransform()
+		else
+			entryGraceActive = false
+			entryGraceRemaining = 0
+			if hasPlayerNearArena(120, 60) then
+				updateBossTransform()
+			end
 		end
-		updateBossTransform()
 		return
 	end
 

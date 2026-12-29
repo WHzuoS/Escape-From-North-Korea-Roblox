@@ -88,10 +88,37 @@ return {
 		assert(model:AddParticipant(p1), "Expected p1 added")
 		assert(model:AddParticipant(p2), "Expected p2 added")
 
-		-- Opening
+		-- Opening village scavenge -> assemble -> text Big Bao
 		assert(model:GetHighestPartyCheckpoint() == "Opening", "Should start at Opening")
-		assert(model:GetObjective() == "SendBaoMessage", "Should start with SendBaoMessage")
-		advance(12.5)
+		assert(
+			model:GetObjective() == "CollectComputerParts",
+			"Should start with CollectComputerParts"
+		)
+		advance(12.0)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerMonitor, p1),
+			"Expected HasComputerMonitor flag set"
+		)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerKeyboard, p2),
+			"Expected HasComputerKeyboard flag set"
+		)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerTower, p1),
+			"Expected HasComputerTower flag set"
+		)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerAntenna, p2),
+			"Expected HasComputerAntenna flag set"
+		)
+		assert(model:SetObjective("BuildComputer"), "Expected objective BuildComputer")
+		advance(5.0)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.ComputerAssembled, p1),
+			"Expected ComputerAssembled flag set"
+		)
+		assert(model:SetObjective("SendBaoMessage"), "Expected objective SendBaoMessage")
+		advance(5.5)
 		assert(
 			model:SetPartyFlag(ChapterConfig.Flags.OpeningMessageSent, p1),
 			"Expected OpeningMessageSent flag set"
@@ -108,30 +135,41 @@ return {
 		assert(model:UnlockGate(ChapterConfig.Gates.CellDoor, p2), "Expected CellDoor opened")
 		assert(model:SetObjective("GetPastGuard"), "Expected objective GetPastGuard")
 
-		-- Guard corridor -> PreLaser -> PreCatwalk
-		advance(38.0)
-		local updatedLaser, laserBest = model:SetPlayerCheckpoint(p1, "PreLaser")
-		assert(updatedLaser and laserBest, "Expected PreLaser checkpoint and party best")
-		assert(model:SetObjective("CrossLaserRoom"), "Expected objective CrossLaserRoom")
+		-- Guard corridor -> Floor 2 ControlRoom -> LaserOverridePressed
+		advance(52.0)
+		local updatedControl, controlBest = model:SetPlayerCheckpoint(p1, "ControlRoom")
+		assert(updatedControl and controlBest, "Expected ControlRoom checkpoint and party best")
+		assert(model:SetObjective("DisableLaserGate"), "Expected objective DisableLaserGate")
 
-		advance(34.0)
-		local updatedCatwalk, catwalkBest = model:SetPlayerCheckpoint(p1, "PreCatwalk")
-		assert(updatedCatwalk and catwalkBest, "Expected PreCatwalk checkpoint and party best")
-		assert(model:SetObjective("CrossCatwalk"), "Expected objective CrossCatwalk")
+		advance(18.0)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.LaserOverridePressed, p1),
+			"Expected LaserOverridePressed flag set"
+		)
+		assert(model:SetObjective("EnterSecurityWing"), "Expected objective EnterSecurityWing")
 
-		-- Security catwalk -> Maintenance shovel -> SewerGrate
+		-- NE Security Wing -> Garage trap gag -> SecurityOffice checkpoint
+		advance(48.0)
+		local updatedOffice, officeBest = model:SetPlayerCheckpoint(p1, "SecurityOffice")
+		assert(updatedOffice and officeBest, "Expected SecurityOffice checkpoint and party best")
+		assert(model:SetObjective("FindShovel"), "Expected objective FindShovel")
+
+		-- Maintenance shovel -> 5-layer cooperative DigShaft -> SewerEntry
 		advance(42.0)
 		assert(model:SetPartyFlag(ChapterConfig.Flags.HasShovel, p2), "Expected HasShovel")
-		assert(model:SetObjective("DigExitGrate"), "Expected objective DigExitGrate")
-		advance(14.0)
-		assert(model:UnlockGate(ChapterConfig.Gates.SewerGrate, p1), "Expected SewerGrate opened")
+		assert(model:SetObjective("DigShaft"), "Expected objective DigShaft")
+		advance(38.0)
+		assert(model:UnlockGate(ChapterConfig.Gates.DigShaft, p1), "Expected DigShaft unlocked")
 		assert(model:SetObjective("CrossSewer"), "Expected objective CrossSewer")
 
-		-- Sewer -> SewerMid -> PreRat
-		advance(35.0)
+		-- SewerEntry -> SewerMid -> PreRat
+		advance(24.0)
+		local updatedSewerEntry, sewerEntryBest = model:SetPlayerCheckpoint(p2, "SewerEntry")
+		assert(updatedSewerEntry and sewerEntryBest, "Expected SewerEntry checkpoint and best")
+		advance(65.0)
 		local updatedSewerMid, sewerMidBest = model:SetPlayerCheckpoint(p1, "SewerMid")
 		assert(updatedSewerMid and sewerMidBest, "Expected SewerMid checkpoint and party best")
-		advance(51.5)
+		advance(72.0)
 		local updatedRat, ratBest = model:SetPlayerCheckpoint(p2, "PreRat")
 		assert(updatedRat and ratBest, "Expected PreRat checkpoint and party best")
 		assert(model:SetObjective("DefeatRat"), "Expected objective DefeatRat")
@@ -147,7 +185,7 @@ return {
 		assert(model:SetObjective("ReachSewerExit"), "Expected objective ReachSewerExit")
 
 		-- Maintenance radio + chapter completion
-		advance(18.0)
+		advance(36.0)
 		assert(
 			model:SetPartyFlag(ChapterConfig.Flags.BaoRadioPlayed, p1),
 			"Expected BaoRadioPlayed flag"
@@ -158,6 +196,10 @@ return {
 		assert(
 			math.abs(clearTime - expectedElapsed) < 1e-9,
 			`Expected exact clearTime {expectedElapsed}, got {clearTime}`
+		)
+		assert(
+			clearTime >= 420 and clearTime <= 600,
+			`Expected expanded Chapter 1 pacing in 7-10 min (420-600s), got {clearTime}s`
 		)
 		assert(model:SetObjective("EscapeComplete"), "Expected objective EscapeComplete")
 
@@ -180,17 +222,38 @@ return {
 		)
 	end,
 
-	["enforces opening sequence reaches Cell within 20s target"] = function()
+	["enforces opening sequence reaches Cell within 90s target"] = function()
 		local startTime = 500
 		local nowFn, advance = createFakeClock(startTime)
 		local model = RunStateModel.new(ChapterConfig, nowFn)
 
-		assert(ChapterConfig.OpeningTargetSeconds == 20, "Expected OpeningTargetSeconds == 20")
+		assert(ChapterConfig.OpeningTargetSeconds == 90, "Expected OpeningTargetSeconds == 90")
 		assert(model:AddParticipant(201), "Expected participant added")
 
-		-- Player reads prompt, interacts with computer, watches Bao reply + blackout cut.
-		local interactDelay = 8.0
-		advance(interactDelay)
+		-- Player scavenges 4 village pieces, assembles the computer, texts Bao, watches arrest cut.
+		advance(48.0)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerMonitor, 201),
+			"Expected HasComputerMonitor"
+		)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerKeyboard, 201),
+			"Expected HasComputerKeyboard"
+		)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerTower, 201),
+			"Expected HasComputerTower"
+		)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.HasComputerAntenna, 201),
+			"Expected HasComputerAntenna"
+		)
+		advance(10.0)
+		assert(
+			model:SetPartyFlag(ChapterConfig.Flags.ComputerAssembled, 201),
+			"Expected ComputerAssembled"
+		)
+		advance(4.0)
 		assert(
 			model:SetPartyFlag(ChapterConfig.Flags.OpeningMessageSent, 201),
 			"Expected OpeningMessageSent"
@@ -281,12 +344,20 @@ return {
 		assert(model:AddSpectator(6), "Expected late arrival added as spectator")
 
 		model:SetPlayerCheckpoint(1, "PreRat")
+		model:SetPartyFlag(ChapterConfig.Flags.HasComputerMonitor, 1)
+		model:SetPartyFlag(ChapterConfig.Flags.HasComputerKeyboard, 2)
+		model:SetPartyFlag(ChapterConfig.Flags.HasComputerTower, 3)
+		model:SetPartyFlag(ChapterConfig.Flags.HasComputerAntenna, 4)
+		model:SetPartyFlag(ChapterConfig.Flags.ComputerAssembled, 1)
 		model:SetPartyFlag(ChapterConfig.Flags.OpeningMessageSent, 1)
 		model:SetPartyFlag(ChapterConfig.Flags.HasShard, 2)
+		model:SetPartyFlag(ChapterConfig.Flags.LaserOverridePressed, 3)
 		model:SetPartyFlag(ChapterConfig.Flags.HasShovel, 3)
 		model:SetPartyFlag(ChapterConfig.Flags.RatDefeated, 4)
 		model:SetPartyFlag(ChapterConfig.Flags.BaoRadioPlayed, 5)
 		model:UnlockGate(ChapterConfig.Gates.CellDoor, 1)
+		model:UnlockGate(ChapterConfig.Gates.GarageDoor, 2)
+		model:UnlockGate(ChapterConfig.Gates.DigShaft, 2)
 		model:UnlockGate(ChapterConfig.Gates.SewerGrate, 2)
 		model:UnlockGate(ChapterConfig.Gates.RatExitGate, 3)
 		model:UpdateEncounter({
@@ -311,7 +382,10 @@ return {
 		assert(state.phase == "Active", "Expected phase Active")
 		assert(state.endTime == nil, "Expected endTime nil")
 		assert(state.highestPartyCheckpoint == "Opening", "Expected Opening checkpoint")
-		assert(state.currentObjectiveId == "SendBaoMessage", "Expected SendBaoMessage objective")
+		assert(
+			state.currentObjectiveId == "CollectComputerParts",
+			"Expected CollectComputerParts objective"
+		)
 		assert(state.activeEncounter == nil, "Expected nil activeEncounter")
 		assertMapEmpty(state.partyFlags, "Chapter1 replay partyFlags")
 		assertMapEmpty(state.openedGates, "Chapter1 replay openedGates")
@@ -372,7 +446,10 @@ return {
 		local ch1State = model:GetState()
 		assert(ch1State.chapterId == "Chapter1", "Expected Chapter1")
 		assert(ch1State.highestPartyCheckpoint == "Opening", "Expected Opening")
-		assert(ch1State.currentObjectiveId == "SendBaoMessage", "Expected SendBaoMessage")
+		assert(
+			ch1State.currentObjectiveId == "CollectComputerParts",
+			"Expected CollectComputerParts"
+		)
 		assertMapEmpty(ch1State.partyFlags, "Chapter1 leaked Mansion flags")
 		assertMapEmpty(ch1State.openedGates, "Chapter1 leaked Mansion gates")
 		assert(ch1State.activeEncounter == nil, "Chapter1 leaked encounter")

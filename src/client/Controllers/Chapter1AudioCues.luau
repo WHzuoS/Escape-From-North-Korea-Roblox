@@ -13,6 +13,7 @@ local CueController = require(script.Parent:WaitForChild("CueController"))
 	uploaded "rbxassetid://<id>" string to enable SFX while preserving every
 	paired accessible visual cue glyph, shape, label, and color.
 
+	  ComputerAssemble  -> makeshift computer power-on & assembly chime
 	  ComputerSend      -> keyboard/message send confirm chime
 	  ArrestCut         -> brief prison alarm sting / siren pulse
 	  ItemPickup        -> crisp metallic shard / shovel pickup chime
@@ -32,6 +33,7 @@ local CueController = require(script.Parent:WaitForChild("CueController"))
 ]]
 
 local CHAPTER1_CUE_ORDER: { string } = table.freeze({
+	"ComputerAssemble",
 	"ComputerSend",
 	"ArrestCut",
 	"ItemPickup",
@@ -45,12 +47,25 @@ local CHAPTER1_CUE_ORDER: { string } = table.freeze({
 	"BaoRadio",
 	"ChapterComplete",
 	"GuardCorridor",
+	"ControlRoom",
+	"GarageTrap",
+	"DigProgress",
 	"MaintenanceRoom",
 	"SewerDrop",
 	"RatArenaEntry",
 })
 
 local CHAPTER1_CUES: { [string]: CueController.CueDefinition } = {
+	ComputerAssemble = {
+		soundId = "",
+		volume = 0.7,
+		playbackSpeed = 1.05,
+		icon = "★",
+		shape = "star",
+		label = "COMPUTER BUILT",
+		color = Color3.fromRGB(56, 189, 248),
+		duration = 2.0,
+	},
 	ComputerSend = {
 		soundId = "",
 		volume = 0.55,
@@ -181,6 +196,36 @@ local CHAPTER1_CUES: { [string]: CueController.CueDefinition } = {
 		label = "PATROL ZONE",
 		color = Color3.fromRGB(251, 191, 36),
 		duration = 1.8,
+	},
+	ControlRoom = {
+		soundId = "",
+		volume = 0.55,
+		playbackSpeed = 1.0,
+		icon = "◆",
+		shape = "diamond",
+		label = "CONTROL ROOM",
+		color = Color3.fromRGB(56, 189, 248),
+		duration = 2.0,
+	},
+	GarageTrap = {
+		soundId = "",
+		volume = 0.75,
+		playbackSpeed = 0.95,
+		icon = "!",
+		shape = "triangle",
+		label = "GARRISON TRAP!",
+		color = Color3.fromRGB(248, 113, 113),
+		duration = 2.2,
+	},
+	DigProgress = {
+		soundId = "",
+		volume = 0.55,
+		playbackSpeed = 1.05,
+		icon = "■",
+		shape = "square",
+		label = "DIGGING",
+		color = Color3.fromRGB(250, 204, 21),
+		duration = 1.6,
 	},
 	MaintenanceRoom = {
 		soundId = "",

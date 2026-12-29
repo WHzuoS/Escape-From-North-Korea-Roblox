@@ -3,8 +3,9 @@
 local Chapter1CheckpointOrder: { string } = table.freeze({
 	"Opening",
 	"Cell",
-	"PreLaser",
-	"PreCatwalk",
+	"ControlRoom",
+	"SecurityOffice",
+	"SewerEntry",
 	"SewerMid",
 	"PreRat",
 })
@@ -26,7 +27,9 @@ local ChapterConfig = {
 
 	MaxPartySize = 5,
 
-	OpeningTargetSeconds = 20,
+	ComputerPiecesRequired = 4,
+
+	OpeningTargetSeconds = 90,
 	OpeningMessageBeatSeconds = 3.5,
 	OpeningBlackoutSeconds = 1.5,
 
@@ -51,6 +54,8 @@ local ChapterConfig = {
 	LaserWarningSeconds = 0.9,
 	LaserActiveSeconds = 1.6,
 
+	DigShaftLayers = 5,
+
 	MansionCountdownSeconds = 60,
 	MansionDebrisTelegraphSeconds = 1.2,
 	MansionDebrisWaveIntervalSeconds = 1.6,
@@ -62,10 +67,11 @@ local ChapterConfig = {
 		Chapter1 = table.freeze({
 			Opening = 1,
 			Cell = 2,
-			PreLaser = 3,
-			PreCatwalk = 4,
-			SewerMid = 5,
-			PreRat = 6,
+			ControlRoom = 3,
+			SecurityOffice = 4,
+			SewerEntry = 5,
+			SewerMid = 6,
+			PreRat = 7,
 		}),
 		Mansion = table.freeze({
 			MansionStart = 1,
@@ -78,22 +84,30 @@ local ChapterConfig = {
 	Gates = table.freeze({
 		CellDoor = "CellDoor",
 		SewerGrate = "SewerGrate",
+		GarageDoor = "GarageDoor",
+		DigShaft = "DigShaft",
 		RatExitGate = "RatExitGate",
 		MansionHallwayDoor = "MansionHallwayDoor",
 		MansionGarageDoor = "MansionGarageDoor",
 	}),
 
 	Flags = table.freeze({
+		HasComputerMonitor = "HasComputerMonitor",
+		HasComputerKeyboard = "HasComputerKeyboard",
+		HasComputerTower = "HasComputerTower",
+		HasComputerAntenna = "HasComputerAntenna",
+		ComputerAssembled = "ComputerAssembled",
 		OpeningMessageSent = "OpeningMessageSent",
 		HasShard = "HasShard",
 		HasShovel = "HasShovel",
+		LaserOverridePressed = "LaserOverridePressed",
 		RatDefeated = "RatDefeated",
 		MansionKeycardStolen = "MansionKeycardStolen",
 		BaoRadioPlayed = "BaoRadioPlayed",
 	}),
 
 	DefaultObjectiveByChapter = table.freeze({
-		Chapter1 = "SendBaoMessage",
+		Chapter1 = "CollectComputerParts",
 		Mansion = "StealUnderwear",
 	}),
 }

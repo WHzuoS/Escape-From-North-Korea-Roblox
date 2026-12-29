@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ChapterConfig = require(Shared:WaitForChild("ChapterConfig"))
+local ComputerAssemblyState = require(Shared:WaitForChild("ComputerAssemblyState"))
 local Tags = require(Shared:WaitForChild("Tags"))
 local Types = require(Shared:WaitForChild("Types"))
 
@@ -25,10 +26,14 @@ local WARP_ALIASES: { [string]: { checkpointId: Types.CheckpointId, chapterId: T
 	{
 		opening = { checkpointId = "Opening", chapterId = "Chapter1" },
 		cell = { checkpointId = "Cell", chapterId = "Chapter1" },
-		prelaser = { checkpointId = "PreLaser", chapterId = "Chapter1" },
-		precatwalk = { checkpointId = "PreCatwalk", chapterId = "Chapter1" },
+		controlroom = { checkpointId = "ControlRoom", chapterId = "Chapter1" },
+		securityoffice = { checkpointId = "SecurityOffice", chapterId = "Chapter1" },
+		sewerentry = { checkpointId = "SewerEntry", chapterId = "Chapter1" },
 		sewermid = { checkpointId = "SewerMid", chapterId = "Chapter1" },
 		prerat = { checkpointId = "PreRat", chapterId = "Chapter1" },
+		-- Legacy transition aliases
+		prelaser = { checkpointId = "ControlRoom", chapterId = "Chapter1" },
+		precatwalk = { checkpointId = "SecurityOffice", chapterId = "Chapter1" },
 		mansionstart = { checkpointId = "MansionStart", chapterId = "Mansion" },
 		mansiongallery = { checkpointId = "MansionGallery", chapterId = "Mansion" },
 		mansionbedroom = { checkpointId = "MansionBedroom", chapterId = "Mansion" },
@@ -168,7 +173,7 @@ local function printHelp()
 	print(table.concat({
 		"[QA] Studio Debug Commands:",
 		"  /qa help",
-		"  /qa warp <Opening|Cell|PreLaser|PreCatwalk|SewerMid|PreRat|MansionStart|MansionGallery|MansionBedroom|MansionCourtyard>",
+		"  /qa warp <Opening|Cell|ControlRoom|SecurityOffice|SewerEntry|SewerMid|PreRat|MansionStart|MansionGallery|MansionBedroom|MansionCourtyard>",
 		"  /qa resetrat",
 		"  /qa wipe",
 		"  /qa simgrab",
@@ -183,14 +188,16 @@ local function handleWarp(player: Player, targetArg: string?)
 		return
 	end
 	if targetArg == nil or targetArg == "" then
-		print("[QA] Usage: /qa warp <Opening|Cell|PreLaser|PreRat|MansionStart>")
+		print(
+			"[QA] Usage: /qa warp <Opening|Cell|ControlRoom|SecurityOffice|SewerEntry|SewerMid|PreRat|MansionStart>"
+		)
 		return
 	end
 
 	local entry = WARP_ALIASES[string.lower(targetArg)]
 	if entry == nil then
 		print(
-			`[QA] Unknown warp target "{targetArg}". Valid: Opening, Cell, PreLaser, PreRat, MansionStart`
+			`[QA] Unknown warp target "{targetArg}". Valid: Opening, Cell, ControlRoom, SecurityOffice, SewerEntry, SewerMid, PreRat, MansionStart`
 		)
 		return
 	end
@@ -268,6 +275,31 @@ local function handleSimGrab()
 	end
 
 	local checks: { { label: string, kind: string, id: string } } = {
+		{
+			label = 'SetPartyFlag("HasComputerMonitor")',
+			kind = "flag",
+			id = ChapterConfig.Flags.HasComputerMonitor,
+		},
+		{
+			label = 'SetPartyFlag("HasComputerKeyboard")',
+			kind = "flag",
+			id = ChapterConfig.Flags.HasComputerKeyboard,
+		},
+		{
+			label = 'SetPartyFlag("HasComputerTower")',
+			kind = "flag",
+			id = ChapterConfig.Flags.HasComputerTower,
+		},
+		{
+			label = 'SetPartyFlag("HasComputerAntenna")',
+			kind = "flag",
+			id = ChapterConfig.Flags.HasComputerAntenna,
+		},
+		{
+			label = 'SetPartyFlag("ComputerAssembled")',
+			kind = "flag",
+			id = ChapterConfig.Flags.ComputerAssembled,
+		},
 		{ label = 'SetPartyFlag("HasShard")', kind = "flag", id = ChapterConfig.Flags.HasShard },
 		{ label = 'UnlockGate("CellDoor")', kind = "gate", id = ChapterConfig.Gates.CellDoor },
 		{ label = 'SetPartyFlag("HasShovel")', kind = "flag", id = ChapterConfig.Flags.HasShovel },
@@ -290,6 +322,57 @@ local function handleSimGrab()
 					ok = model:UnlockGate(check.id, actorId)
 				end
 				if ok then
+					succeededCount += 1
+				end
+				completedCount += 1
+			end)
+		end
+
+		local deadline = os.clock() + 1.0
+		while completedCount < #syntheticActors and os.clock() < deadline do
+			task.wait()
+		end
+
+		local status = if succeededCount == 1 then "PASS" else "FAIL"
+		if succeededCount ~= 1 then
+			allPassed = false
+		end
+		print(
+			`[QA] [{status}] {check.label}: succeededCount={succeededCount} (actors={completedCount})`
+		)
+	end
+
+	-- ComputerAssemblyState 5-actor concurrent piece collection, assembly & texting idempotency
+	local assembly = ComputerAssemblyState.new()
+	local assemblyChecks: { { label: string, run: () -> boolean } } = {}
+	for _, pieceId in ComputerAssemblyState.PieceOrder do
+		table.insert(assemblyChecks, {
+			label = `ComputerAssemblyState:TryCollectPiece("{pieceId}")`,
+			run = function()
+				return assembly:TryCollectPiece(pieceId).accepted
+			end,
+		})
+	end
+	table.insert(assemblyChecks, {
+		label = "ComputerAssemblyState:TryAssemble()",
+		run = function()
+			return assembly:TryAssemble().accepted
+		end,
+	})
+	table.insert(assemblyChecks, {
+		label = "ComputerAssemblyState:TrySendMessage()",
+		run = function()
+			return assembly:TrySendMessage().accepted
+		end,
+	})
+
+	for _, check in assemblyChecks do
+		local succeededCount = 0
+		local completedCount = 0
+
+		for _ = 1, #syntheticActors do
+			task.spawn(function()
+				if check.run() then
 					succeededCount += 1
 				end
 				completedCount += 1

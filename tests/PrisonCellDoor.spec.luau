@@ -284,4 +284,30 @@ return {
 		assertApprox(d1:GetProgress(), 0, 1e-4, "D1 progress reset")
 		assertApprox(d2:GetProgress(), 0, 1e-4, "D2 progress reset")
 	end,
+
+	["exports frozen DetailLevels and normalizes invalid detail levels to Full"] = function()
+		assert(table.isfrozen(PrisonCellDoorState.DetailLevels), "DetailLevels must be frozen")
+		assert(PrisonCellDoorState.DetailLevels.Full == "Full", "Full detail level mismatch")
+		assert(
+			PrisonCellDoorState.DetailLevels.Standard == "Standard",
+			"Standard detail level mismatch"
+		)
+		assert(
+			PrisonCellDoorState.Attributes.DetailLevel == "DetailLevel",
+			"DetailLevel attribute name mismatch"
+		)
+		assert(
+			PrisonCellDoorState.NormalizeDetailLevel("Standard") == "Standard",
+			"Standard must normalize to Standard"
+		)
+		assert(
+			PrisonCellDoorState.NormalizeDetailLevel("Full") == "Full",
+			"Full must normalize to Full"
+		)
+		assert(PrisonCellDoorState.NormalizeDetailLevel(nil) == "Full", "nil must default to Full")
+		assert(
+			PrisonCellDoorState.NormalizeDetailLevel("Unknown") == "Full",
+			"unknown string must default to Full"
+		)
+	end,
 }

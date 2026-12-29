@@ -51,6 +51,11 @@ return {
 			"HazardVolume",
 			"GuardPatrolNode",
 			"GuardCorridorBounds",
+			"GuardActor",
+			"GuardObstacle",
+			"SecuritySwitch",
+			"GarageTrapZone",
+			"DigShaftLayer",
 			"LaserEmitter",
 			"DebrisPlatform",
 			"RatArena",
@@ -66,6 +71,8 @@ return {
 			"MovingPlatform",
 			"SweepingHazard",
 			"PrisonCellDoor",
+			"ComputerPiece",
+			"ComputerDeskSlot",
 		}
 		assertUniqueNonEmptyStrings(Tags.Names, expectedTags, "Tags.Names")
 
@@ -86,6 +93,11 @@ return {
 			"Phase",
 			"Mode",
 			"FailureReason",
+			"GuardId",
+			"GroupId",
+			"LayerIndex",
+			"SwitchKind",
+			"PieceId",
 		}
 		assertUniqueNonEmptyStrings(Tags.Attributes, expectedAttributes, "Tags.Attributes")
 
@@ -148,7 +160,8 @@ return {
 		assert(ChapterConfig.Chapters.Chapter1 == "Chapter1", "Chapters.Chapter1 mismatch")
 		assert(ChapterConfig.Chapters.Mansion == "Mansion", "Chapters.Mansion mismatch")
 		assert(ChapterConfig.MaxPartySize == 5, "MaxPartySize must be 5")
-		assert(ChapterConfig.OpeningTargetSeconds == 20, "OpeningTargetSeconds must be 20")
+		assert(ChapterConfig.ComputerPiecesRequired == 4, "ComputerPiecesRequired must be 4")
+		assert(ChapterConfig.OpeningTargetSeconds == 90, "OpeningTargetSeconds must be 90")
 		assert(
 			ChapterConfig.MaxRespawnRestoreSeconds <= 3.0
 				and ChapterConfig.MaxRespawnRestoreSeconds > 0,
@@ -167,6 +180,7 @@ return {
 			ChapterConfig.GuardChaseSpeed > ChapterConfig.GuardPatrolSpeed,
 			"Guard chase must exceed patrol"
 		)
+		assert(ChapterConfig.DigShaftLayers == 5, "DigShaftLayers must be 5")
 		assert(ChapterConfig.MansionCountdownSeconds > 0, "MansionCountdownSeconds must be > 0")
 
 		local function verifyCheckpointOrder(
@@ -197,21 +211,31 @@ return {
 			ChapterConfig.CheckpointRank.Mansion
 		)
 
-		assertUniqueNonEmptyStrings(
-			ChapterConfig.Gates,
-			{ "CellDoor", "SewerGrate", "RatExitGate", "MansionHallwayDoor", "MansionGarageDoor" },
-			"ChapterConfig.Gates"
-		)
+		assertUniqueNonEmptyStrings(ChapterConfig.Gates, {
+			"CellDoor",
+			"SewerGrate",
+			"GarageDoor",
+			"DigShaft",
+			"RatExitGate",
+			"MansionHallwayDoor",
+			"MansionGarageDoor",
+		}, "ChapterConfig.Gates")
 		assertUniqueNonEmptyStrings(ChapterConfig.Flags, {
+			"HasComputerMonitor",
+			"HasComputerKeyboard",
+			"HasComputerTower",
+			"HasComputerAntenna",
+			"ComputerAssembled",
 			"OpeningMessageSent",
 			"HasShard",
 			"HasShovel",
+			"LaserOverridePressed",
 			"RatDefeated",
 			"MansionKeycardStolen",
 			"BaoRadioPlayed",
 		}, "ChapterConfig.Flags")
 		assert(
-			ChapterConfig.DefaultObjectiveByChapter.Chapter1 == "SendBaoMessage",
+			ChapterConfig.DefaultObjectiveByChapter.Chapter1 == "CollectComputerParts",
 			"Default Chapter1 objective mismatch"
 		)
 		assert(
@@ -223,6 +247,7 @@ return {
 	["Strings covers all FailureReasons, objectives, prompts, hints, narrative, and UI"] = function()
 		local expectedFailures = {
 			"CaughtByGuard",
+			"CaughtBySoldiers",
 			"HitByLaser",
 			"FellInSewage",
 			"FellInPit",
@@ -260,11 +285,16 @@ return {
 		)
 
 		local expectedPrompts = {
+			"ComputerPiece",
+			"AssembleComputer",
 			"OpeningComputer",
 			"ToiletShard",
 			"CellDoor",
 			"MaintenanceShovel",
 			"SewerGrate",
+			"ControlRoomSwitch",
+			"GarageSwitch",
+			"DigDirtLayer",
 			"PlushieStation",
 			"MansionPedestal",
 			"MansionGarageExit",
@@ -281,6 +311,34 @@ return {
 				`Missing objectText for {promptId}`
 			)
 		end
+
+		for _, objId in
+			{
+				"CollectComputerParts",
+				"CollectComputerParts_1",
+				"CollectComputerParts_2",
+				"CollectComputerParts_3",
+				"BuildComputer",
+				"SendBaoMessage",
+			}
+		do
+			assert(
+				type(Strings.Objectives[objId]) == "string" and Strings.Objectives[objId] ~= "",
+				`Missing objective string for {objId}`
+			)
+		end
+		for _, pieceId in { "Monitor", "Keyboard", "Tower", "Antenna" } do
+			assert(
+				type(Strings.ComputerPieces[pieceId]) == "string"
+					and Strings.ComputerPieces[pieceId] ~= "",
+				`Missing computer piece label for {pieceId}`
+			)
+		end
+		assert(
+			type(Strings.Hints.NeedComputerParts) == "string"
+				and Strings.Hints.NeedComputerParts ~= "",
+			"Missing Hints.NeedComputerParts"
+		)
 
 		assert(
 			type(Strings.Narrative.BaoMaintenanceRadio) == "string"

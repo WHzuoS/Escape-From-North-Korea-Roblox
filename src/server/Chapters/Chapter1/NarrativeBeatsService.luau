@@ -51,6 +51,15 @@ local BEAT_CONFIGS: { [string]: BeatConfig } = {
 		colorHex = "#38BDF8",
 		duration = 4.5,
 	},
+	CellblockEntry = {
+		id = "GuardCorridor",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.CellblockEntry,
+		icon = "flashlight",
+		shape = "diamond",
+		colorHex = "#FBBF24",
+		duration = 4.5,
+	},
 	GuardCorridor = {
 		id = "GuardCorridor",
 		speaker = Strings.Characters.BigBao,
@@ -59,6 +68,42 @@ local BEAT_CONFIGS: { [string]: BeatConfig } = {
 		shape = "diamond",
 		colorHex = "#FBBF24",
 		duration = 4.0,
+	},
+	UpperWalkway = {
+		id = "ControlRoom",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.UpperWalkway,
+		icon = "flashlight",
+		shape = "diamond",
+		colorHex = "#60A5FA",
+		duration = 4.5,
+	},
+	ControlRoomReached = {
+		id = "ControlRoom",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.ControlRoomReached,
+		icon = "star",
+		shape = "diamond",
+		colorHex = "#38BDF8",
+		duration = 4.5,
+	},
+	GarageTrapGag = {
+		id = "GarageTrap",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.GarageTrapGag,
+		icon = "warning",
+		shape = "triangle",
+		colorHex = "#F87171",
+		duration = 4.5,
+	},
+	DigShaftRoom = {
+		id = "DigProgress",
+		speaker = Strings.Characters.BigBao,
+		message = Strings.Narrative.DigShaftRoom,
+		icon = "tool",
+		shape = "square",
+		colorHex = "#FACC15",
+		duration = 4.5,
 	},
 	SecurityCatwalk = {
 		id = "SecurityCatwalk",
@@ -300,7 +345,11 @@ local function triggerBeat(beatId: string, actorUserId: number?, expectedChapter
 		and not RunStateService.GetPartyFlag(ChapterConfig.Flags.HasShovel)
 	then
 		local currentObj = RunStateService.GetObjective()
-		if currentObj == "CrossCatwalk" or currentObj == "CrossLaserRoom" then
+		if
+			currentObj == "CrossCatwalk"
+			or currentObj == "CrossLaserRoom"
+			or currentObj == "EnterSecurityWing"
+		then
 			RunStateService.SetObjective("FindShovel")
 		end
 	end

@@ -405,6 +405,7 @@ local function addKeycardBadgeGui(keycard: BasePart, face: Enum.NormalId)
 	gui.PixelsPerStud = 40
 	gui.LightInfluence = 0
 	gui.Brightness = 0.85
+	gui.MaxDistance = 80
 	gui.Parent = keycard
 
 	local bg = Instance.new("Frame")
@@ -445,10 +446,10 @@ local function attachCarriedVisual(player: Player)
 	local baseOffset: Vector3
 	if head ~= nil and head:IsA("BasePart") then
 		anchor = head
-		baseOffset = Vector3.new(0, 1.9, 0)
+		baseOffset = Vector3.new(0, 2.35, 0)
 	elseif root ~= nil and root:IsA("BasePart") then
 		anchor = root
-		baseOffset = Vector3.new(0, 3.6, 0)
+		baseOffset = Vector3.new(0, 4.4, 0)
 	else
 		return
 	end

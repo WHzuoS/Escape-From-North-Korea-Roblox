@@ -19,6 +19,7 @@ type MovingPlatformEntry = {
 	distance: number,
 	speed: number,
 	phase: number,
+	sleeping: boolean,
 }
 
 type SweepingHazardEntry = {
@@ -37,6 +38,8 @@ type SweepingHazardEntry = {
 local DEBOUNCE_SECONDS = 1.0
 local MAX_FRAME_DT = 0.25
 local SWEEPER_TOUCH_PADDING = 0.75
+local ACTIVE_HORIZ_DIST = 160
+local ACTIVE_VERT_DIST = 70
 
 local ObbyMechanicsService = {
 	Priority = 43,
@@ -149,6 +152,7 @@ local function bindMovingPlatform(instance: Instance)
 		distance = if type(distAttr) == "number" then distAttr else 6,
 		speed = if type(speedAttr) == "number" then speedAttr else 1.4,
 		phase = if type(phaseAttr) == "number" then phaseAttr else 0,
+		sleeping = false,
 	}
 end
 
@@ -307,6 +311,34 @@ local function resetAllDynamicParts()
 	end
 end
 
+local function collectPlayerPositions(): { Vector3 }
+	local positions: { Vector3 } = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character == nil then
+			continue
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root ~= nil and root:IsA("BasePart") then
+			table.insert(positions, root.Position)
+		end
+	end
+	return positions
+end
+
+local function hasPlayerNearPosition(anchor: Vector3, playerPositions: { Vector3 }): boolean
+	local maxHorizSq = ACTIVE_HORIZ_DIST * ACTIVE_HORIZ_DIST
+	for _, pos in playerPositions do
+		local dx = pos.X - anchor.X
+		local dz = pos.Z - anchor.Z
+		local dy = math.abs(pos.Y - anchor.Y)
+		if (dx * dx + dz * dz) <= maxHorizSq and dy <= ACTIVE_VERT_DIST then
+			return true
+		end
+	end
+	return false
+end
+
 local function onHeartbeat(dt: number)
 	if RunStateService.GetPhase() ~= "Active" then
 		return
@@ -314,17 +346,25 @@ local function onHeartbeat(dt: number)
 
 	local safeDt = math.min(dt, MAX_FRAME_DT)
 	elapsed += safeDt
+	local playerPositions = collectPlayerPositions()
 
 	for part, entry in movingPlatforms do
 		if part.Parent == nil then
 			movingPlatforms[part] = nil
 			continue
 		end
-		if not matchesActiveChapter(entry.chapter) then
-			part.AssemblyLinearVelocity = Vector3.zero
+		if
+			not matchesActiveChapter(entry.chapter)
+			or not hasPlayerNearPosition(entry.baseCFrame.Position, playerPositions)
+		then
+			if not entry.sleeping then
+				part.AssemblyLinearVelocity = Vector3.zero
+				entry.sleeping = true
+			end
 			continue
 		end
 
+		entry.sleeping = false
 		local angle = elapsed * entry.speed + entry.phase
 		local offsetScalar = math.sin(angle) * entry.distance
 		local velocityScalar = math.cos(angle) * entry.distance * entry.speed
@@ -340,7 +380,10 @@ local function onHeartbeat(dt: number)
 			sweepingHazards[part] = nil
 			continue
 		end
-		if not matchesActiveChapter(entry.chapter) then
+		if
+			not matchesActiveChapter(entry.chapter)
+			or not hasPlayerNearPosition(entry.baseCFrame.Position, playerPositions)
+		then
 			continue
 		end
 

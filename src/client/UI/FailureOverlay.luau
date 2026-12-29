@@ -35,6 +35,14 @@ local ICON_STYLES: { [string]: IconStyle } = {
 		strokeThickness = 2.5,
 		badgeTag = "SPOT",
 	},
+	soldiers = {
+		glyph = "!",
+		color = Color3.fromRGB(239, 68, 68),
+		cornerRadius = UDim.new(0.12, 0),
+		rotation = 0,
+		strokeThickness = 3,
+		badgeTag = "TRAP",
+	},
 	laser = {
 		glyph = "⚡",
 		color = Color3.fromRGB(248, 113, 113),
@@ -84,7 +92,7 @@ local ICON_STYLES: { [string]: IconStyle } = {
 		badgeTag = "FALL",
 	},
 	timer = {
-		glyph = "◷",
+		glyph = "!",
 		color = Color3.fromRGB(239, 68, 68),
 		cornerRadius = UDim.new(0.5, 0),
 		rotation = 0,

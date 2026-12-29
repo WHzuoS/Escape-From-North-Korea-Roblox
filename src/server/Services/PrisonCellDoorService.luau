@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -72,7 +73,24 @@ stateChangedEvent.Name = "PrisonCellDoorStateChanged"
 PrisonCellDoorService.OnDoorStateChanged = stateChangedEvent.Event
 
 local started = false
+local runtimeFolder: Folder? = nil
 local entriesByModel: { [Model]: DoorEntry } = {}
+
+local function ensureRuntimeFolder(): Folder
+	if runtimeFolder ~= nil and runtimeFolder.Parent == ServerStorage then
+		return runtimeFolder
+	end
+	local existing = ServerStorage:FindFirstChild("PrisonCellDoorRuntime")
+	if existing ~= nil and existing:IsA("Folder") then
+		runtimeFolder = existing
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "PrisonCellDoorRuntime"
+	folder.Parent = ServerStorage
+	runtimeFolder = folder
+	return folder
+end
 local entriesById: { [string]: DoorEntry } = {}
 local accessValidators: { AccessValidator } = {}
 local globalConnections: { RBXScriptConnection } = {}
@@ -639,8 +657,9 @@ local function bindDoor(instance: Instance)
 		deadboltUnlockedOffset = deadboltLockedOffset
 			* CFrame.new(resolved.slideDirection * DEADBOLT_RETRACT_STUDS, 0, 0)
 		local dp = Instance.new("NumberValue")
-		dp.Name = "DeadboltProgress"
+		dp.Name = `{resolved.doorId}_DeadboltProgress`
 		dp.Value = if resolved.locked then 0 else 1
+		dp.Parent = ensureRuntimeFolder()
 		deadboltProgress = dp
 	end
 
@@ -701,8 +720,9 @@ local function bindDoor(instance: Instance)
 	overlapParams.FilterDescendantsInstances = { instance }
 
 	local progressValue = Instance.new("NumberValue")
-	progressValue.Name = "DoorProgress"
+	progressValue.Name = `{resolved.doorId}_DoorProgress`
 	progressValue.Value = 0
+	progressValue.Parent = ensureRuntimeFolder()
 
 	local entry: DoorEntry = {
 		model = instance,

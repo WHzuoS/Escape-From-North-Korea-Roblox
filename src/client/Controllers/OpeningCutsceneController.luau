@@ -395,7 +395,9 @@ local function onOpeningEvent(payload: any)
 	end
 
 	local stage = payload.stage
-	if stage == "MessageSent" then
+	if stage == "Assembled" then
+		CueController.PlayCue("ComputerAssemble")
+	elseif stage == "MessageSent" then
 		CueController.PlayCue("ComputerSend")
 	elseif stage == "ArrestBlackout" then
 		CueController.PlayCue("ArrestCut")

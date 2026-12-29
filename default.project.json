@@ -6,20 +6,44 @@
 			"$className": "Workspace",
 			"$properties": {
 				"FilteringEnabled": true
+			},
+			"Terrain": {
+				"$className": "Terrain",
+				"$properties": {
+					"Decoration": true,
+					"GrassLength": 0.6
+				}
 			}
 		},
 		"Lighting": {
 			"$className": "Lighting",
 			"$properties": {
 				"GlobalShadows": true,
-				"Brightness": 1.6,
+				"Brightness": 1.35,
 				"ClockTime": 14.5,
-				"ExposureCompensation": -0.2,
-				"EnvironmentDiffuseScale": 0.25,
-				"EnvironmentSpecularScale": 0.2,
-				"ShadowSoftness": 0.3,
-				"Ambient": [0.23, 0.24, 0.26],
-				"OutdoorAmbient": [0.28, 0.30, 0.34]
+				"ExposureCompensation": -0.1,
+				"EnvironmentDiffuseScale": 0.45,
+				"EnvironmentSpecularScale": 0.35,
+				"ShadowSoftness": 0.65,
+				"Ambient": [0.243, 0.255, 0.275],
+				"OutdoorAmbient": [0.329, 0.353, 0.384]
+			},
+			"GraySky": {
+				"$className": "Sky",
+				"$properties": {
+					"SkyboxBk": "http://www.roblox.com/asset/?id=10001715170",
+					"SkyboxDn": "http://www.roblox.com/asset/?id=10001708443",
+					"SkyboxFt": "http://www.roblox.com/asset/?id=10001728507",
+					"SkyboxLf": "http://www.roblox.com/asset/?id=10001734180",
+					"SkyboxRt": "http://www.roblox.com/asset/?id=10001721187",
+					"SkyboxUp": "http://www.roblox.com/asset/?id=10001738212",
+					"CelestialBodiesShown": true,
+					"MoonAngularSize": 11,
+					"MoonTextureId": "rbxasset://sky/moon.jpg",
+					"StarCount": 3000,
+					"SunAngularSize": 21,
+					"SunTextureId": "rbxasset://sky/sun.jpg"
+				}
 			},
 			"Bloom": {
 				"$className": "BloomEffect",
@@ -47,6 +71,9 @@
 			"$className": "ServerStorage",
 			"GrayboxBuilders": {
 				"$path": "src/graybox"
+			},
+			"VillageAssets": {
+				"$path": "assets/village"
 			}
 		},
 		"StarterPlayer": {

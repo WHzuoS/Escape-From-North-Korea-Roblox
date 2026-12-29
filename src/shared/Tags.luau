@@ -9,6 +9,11 @@ local Tags = {
 		HazardVolume = "HazardVolume",
 		GuardPatrolNode = "GuardPatrolNode",
 		GuardCorridorBounds = "GuardCorridorBounds",
+		GuardActor = "GuardActor",
+		GuardObstacle = "GuardObstacle",
+		SecuritySwitch = "SecuritySwitch",
+		GarageTrapZone = "GarageTrapZone",
+		DigShaftLayer = "DigShaftLayer",
 		LaserEmitter = "LaserEmitter",
 		DebrisPlatform = "DebrisPlatform",
 		RatArena = "RatArena",
@@ -24,6 +29,8 @@ local Tags = {
 		MovingPlatform = "MovingPlatform",
 		SweepingHazard = "SweepingHazard",
 		PrisonCellDoor = "PrisonCellDoor",
+		ComputerPiece = "ComputerPiece",
+		ComputerDeskSlot = "ComputerDeskSlot",
 	}),
 
 	Attributes = table.freeze({
@@ -43,6 +50,11 @@ local Tags = {
 		Phase = "Phase",
 		Mode = "Mode",
 		FailureReason = "FailureReason",
+		GuardId = "GuardId",
+		GroupId = "GroupId",
+		LayerIndex = "LayerIndex",
+		SwitchKind = "SwitchKind",
+		PieceId = "PieceId",
 	}),
 
 	InteractableIds = table.freeze({

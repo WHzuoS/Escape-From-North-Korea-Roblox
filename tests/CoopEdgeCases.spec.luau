@@ -1,6 +1,7 @@
 --!strict
 
 local ChapterConfig = require("../src/shared/ChapterConfig")
+local GuardNavigation = require("../src/shared/GuardNavigation")
 local RunStateModel = require("../src/server/Services/RunStateModel")
 
 type EncounterState = RunStateModel.EncounterState
@@ -139,9 +140,18 @@ return {
 		end
 
 		local interactions: { { kind: string, id: string } } = {
+			{ kind = "flag", id = ChapterConfig.Flags.HasComputerMonitor },
+			{ kind = "flag", id = ChapterConfig.Flags.HasComputerKeyboard },
+			{ kind = "flag", id = ChapterConfig.Flags.HasComputerTower },
+			{ kind = "flag", id = ChapterConfig.Flags.HasComputerAntenna },
+			{ kind = "flag", id = ChapterConfig.Flags.ComputerAssembled },
+			{ kind = "flag", id = ChapterConfig.Flags.OpeningMessageSent },
 			{ kind = "flag", id = ChapterConfig.Flags.HasShard },
 			{ kind = "gate", id = ChapterConfig.Gates.CellDoor },
+			{ kind = "flag", id = ChapterConfig.Flags.LaserOverridePressed },
+			{ kind = "gate", id = ChapterConfig.Gates.GarageDoor },
 			{ kind = "flag", id = ChapterConfig.Flags.HasShovel },
+			{ kind = "gate", id = ChapterConfig.Gates.DigShaft },
 			{ kind = "gate", id = ChapterConfig.Gates.SewerGrate },
 			{ kind = "flag", id = ChapterConfig.Flags.MansionKeycardStolen },
 		}
@@ -307,7 +317,7 @@ return {
 			model:UnlockGate(ChapterConfig.Gates.CellDoor, 1) == true,
 			"CellDoor unlock should succeed"
 		)
-		model:SetPlayerCheckpoint(1, "PreLaser")
+		model:SetPlayerCheckpoint(1, "ControlRoom")
 		assert(
 			model:SetPartyFlag(ChapterConfig.Flags.HasShovel, 1) == true,
 			"HasShovel pickup should succeed"
@@ -444,6 +454,45 @@ return {
 		assert(next(fresh.partyFlags) == nil, "Fresh partyFlags empty")
 		assert(next(fresh.openedGates) == nil, "Fresh openedGates empty")
 		assertArrayEquals(fresh.participants, { 201, 202 }, "Fresh participants joined")
-		assert(fresh.currentObjectiveId == "SendBaoMessage", "Fresh objective restored")
+		assert(fresh.currentObjectiveId == "CollectComputerParts", "Fresh objective restored")
+	end,
+
+	["vertical stealth isolates Floor 1 guard from Floor 2 teammate while catching Floor 1 player"] = function()
+		local f1MinY, f1MaxY = 0, 18
+		local f2MinY, f2MaxY = 22, 40
+
+		local floor1PlayerY = 3.0
+		local floor2PlayerY = 25.0
+
+		assert(
+			GuardNavigation.IsWithinVerticalBand(floor1PlayerY, f1MinY, f1MaxY, 0.5) == true,
+			"Floor 1 player must be detectable by Floor 1 guard"
+		)
+		assert(
+			GuardNavigation.IsWithinVerticalBand(floor2PlayerY, f1MinY, f1MaxY, 0.5) == false,
+			"Floor 2 player directly overhead must NOT be detectable by Floor 1 guard"
+		)
+		assert(
+			GuardNavigation.IsWithinVerticalBand(floor2PlayerY, f2MinY, f2MaxY, 0.5) == true,
+			"Floor 2 player must be detectable by Floor 2 guard"
+		)
+		assert(
+			GuardNavigation.IsWithinVerticalBand(floor1PlayerY, f2MinY, f2MaxY, 0.5) == false,
+			"Floor 1 player directly underneath must NOT be detectable by Floor 2 guard"
+		)
+	end,
+
+	["late joiner catches up monotonically through ControlRoom, SecurityOffice, and SewerEntry"] = function()
+		local nowFn = createFakeClock(0)
+		local model = RunStateModel.new(ChapterConfig, nowFn)
+		model:AddParticipant(1)
+		model:AddParticipant(2)
+
+		for _, cp in { "ControlRoom", "SecurityOffice", "SewerEntry" } do
+			model:SetPlayerCheckpoint(1, cp)
+			local resolved, updated = resolveCatchUpCheckpoint(model, 2)
+			assert(resolved == cp and updated == true, `Expected player 2 catch-up to {cp}`)
+			assert(model:GetPlayerCheckpoint(2) == cp, `Player 2 checkpoint must be {cp}`)
+		end
 	end,
 }

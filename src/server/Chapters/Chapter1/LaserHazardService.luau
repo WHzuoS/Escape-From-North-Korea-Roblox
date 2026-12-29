@@ -27,12 +27,15 @@ export type LaserStatePayload = {
 
 type LaserPair = {
 	pairId: string,
+	groupId: string?,
 	chapter: string,
 	order: number,
 	startInstance: Instance?,
 	endInstance: Instance?,
 	startPos: Vector3,
 	endPos: Vector3,
+	midPos: Vector3,
+	halfLength: number,
 	state: Types.LaserState,
 	phaseElapsed: number,
 	initialDelayRemaining: number,
@@ -64,6 +67,7 @@ local LaserHazardService = {
 local started = false
 local pairsById: { [string]: LaserPair } = {}
 local sortedPairs: { LaserPair } = {}
+local disabledGroups: { [string]: boolean } = {}
 local lastHitAt: { [number]: number } = {}
 local connections: { any } = {}
 local heartbeatConnection: RBXScriptConnection? = nil
@@ -120,6 +124,8 @@ local function recomputePairEndpoints(pair: LaserPair): boolean
 	if distance <= 1e-4 then
 		pair.startPos = rawStart
 		pair.endPos = rawEnd
+		pair.midPos = rawStart
+		pair.halfLength = 0
 		return true
 	end
 
@@ -133,6 +139,8 @@ local function recomputePairEndpoints(pair: LaserPair): boolean
 		pair.startPos = rawStart
 		pair.endPos = rawEnd
 	end
+	pair.midPos = (pair.startPos + pair.endPos) * 0.5
+	pair.halfLength = (pair.endPos - pair.startPos).Magnitude * 0.5
 	return true
 end
 
@@ -223,6 +231,8 @@ local function bindMount(instance: Instance)
 	end
 
 	local chapter = resolveMountChapter(instance)
+	local groupAttr = instance:GetAttribute(Tags.Attributes.GroupId)
+	local groupId = if type(groupAttr) == "string" and groupAttr ~= "" then groupAttr else nil
 	local orderAttr = instance:GetAttribute(Tags.Attributes.Order)
 	local order = if type(orderAttr) == "number" then orderAttr else 1
 
@@ -230,12 +240,15 @@ local function bindMount(instance: Instance)
 	if pair == nil then
 		pair = {
 			pairId = pairIdAttr,
+			groupId = groupId,
 			chapter = chapter,
 			order = order,
 			startInstance = nil,
 			endInstance = nil,
 			startPos = Vector3.zero,
 			endPos = Vector3.zero,
+			midPos = Vector3.zero,
+			halfLength = 0,
 			state = "Safe",
 			phaseElapsed = 0,
 			initialDelayRemaining = computeInitialDelay(order),
@@ -243,6 +256,9 @@ local function bindMount(instance: Instance)
 		pairsById[pairIdAttr] = pair
 	else
 		pair.chapter = chapter
+		if groupId ~= nil then
+			pair.groupId = groupId
+		end
 		if type(orderAttr) == "number" then
 			pair.order = order
 		end
@@ -369,8 +385,14 @@ local function checkActiveHits(now: number)
 			continue
 		end
 
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local rootPos = if root ~= nil and root:IsA("BasePart") then root.Position else nil
+
 		for _, pair in sortedPairs do
 			if pair.state ~= "Active" or not isPairActiveForCurrentChapter(pair) then
+				continue
+			end
+			if rootPos ~= nil and (rootPos - pair.midPos).Magnitude > (pair.halfLength + 12) then
 				continue
 			end
 			if checkCharacterHitByLaser(character, pair) then
@@ -431,7 +453,13 @@ local function onHeartbeat(dt: number)
 			continue
 		end
 
-		recomputePairEndpoints(pair)
+		if pair.groupId ~= nil and disabledGroups[pair.groupId] == true then
+			if pair.state ~= "Safe" then
+				resetPairToSafe(pair, true)
+			end
+			continue
+		end
+
 		advancePair(pair, clampedDt)
 		if pair.state == "Active" then
 			anyActive = true
@@ -454,7 +482,29 @@ local function onPlayerRemoving(player: Player)
 end
 
 local function onRunReset(_runId: number, _chapterId: Types.ChapterId)
+	table.clear(disabledGroups)
 	resetAllPairs(true)
+end
+
+function LaserHazardService.SetGroupDisabled(groupId: string, disabled: boolean)
+	if groupId == "" then
+		return
+	end
+	if disabled then
+		disabledGroups[groupId] = true
+	else
+		disabledGroups[groupId] = nil
+	end
+
+	for _, pair in sortedPairs do
+		if pair.groupId == groupId then
+			resetPairToSafe(pair, true)
+		end
+	end
+end
+
+function LaserHazardService.IsGroupDisabled(groupId: string): boolean
+	return disabledGroups[groupId] == true
 end
 
 function LaserHazardService.Init()

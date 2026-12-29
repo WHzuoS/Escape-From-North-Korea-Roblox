@@ -368,6 +368,7 @@ local function buildTelegraphVisual(parent: Instance, anchor: AnchorEntry): Tele
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 36
 	gui.AlwaysOnTop = false
+	gui.MaxDistance = 120
 	gui.Parent = pad
 
 	local root = Instance.new("Frame")

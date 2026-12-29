@@ -27,6 +27,8 @@ type LaserVisualEntry = {
 	order: number,
 	startPos: Vector3,
 	endPos: Vector3,
+	midPos: Vector3,
+	visualDirty: boolean,
 	state: Types.LaserState,
 	stateChangedAt: number,
 	warningSeconds: number,
@@ -42,6 +44,7 @@ type LaserVisualEntry = {
 local FOLDER_NAME = "ClientLaserVisuals"
 local WARNING_CUE_DEBOUNCE_SECONDS = 0.75
 local POSITION_EPSILON = 0.05
+local LASER_ANIM_MAX_DIST_SQ = 160 * 160
 
 -- Visual dimensions designed to stay unmistakable even in grayscale or muted audio.
 local DASH_LENGTH = 0.75
@@ -256,6 +259,8 @@ local function createEntry(
 		order = order,
 		startPos = startPos,
 		endPos = endPos,
+		midPos = mid,
+		visualDirty = true,
 		state = "Safe",
 		stateChangedAt = os.clock(),
 		warningSeconds = warningSeconds,
@@ -544,11 +549,21 @@ local function onLaserStateChanged(payload: any)
 	entry.warningSeconds = warningSeconds
 	entry.state = typedState
 	entry.stateChangedAt = now
+	entry.visualDirty = true
+
+	local camera = Workspace.CurrentCamera
+	local inRange = camera == nil
+		or ((camera.CFrame.Position - entry.midPos):Dot(camera.CFrame.Position - entry.midPos))
+			<= LASER_ANIM_MAX_DIST_SQ
 
 	if typedState == "Safe" then
 		applySafeVisual(entry)
+		entry.visualDirty = false
 	elseif typedState == "Warning" then
-		applyWarningVisual(entry, now)
+		if inRange then
+			applyWarningVisual(entry, now)
+			entry.visualDirty = false
+		end
 		-- Debounce audio/badge cue so synchronized pairs don't spam LaserWarning,
 		-- and only trigger when the local player is actually near/inside the laser zone.
 		if
@@ -559,18 +574,37 @@ local function onLaserStateChanged(payload: any)
 			lastWarningCueAt = now
 			CueController.PlayCue("LaserWarning")
 		end
-	elseif typedState == "Active" then
+	elseif typedState == "Active" and inRange then
 		applyActiveVisual(entry, now)
+		entry.visualDirty = false
 	end
 end
 
 local function onRenderStepped(_dt: number)
+	if next(entriesByPairId) == nil then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	local camPos = if camera ~= nil then camera.CFrame.Position else nil
 	local now = os.clock()
 	for _, entry in entriesByPairId do
-		if entry.state == "Warning" then
+		if camPos ~= nil then
+			local delta = camPos - entry.midPos
+			if delta:Dot(delta) > LASER_ANIM_MAX_DIST_SQ then
+				continue
+			end
+		end
+		if entry.state == "Safe" then
+			if entry.visualDirty then
+				applySafeVisual(entry)
+				entry.visualDirty = false
+			end
+		elseif entry.state == "Warning" then
 			applyWarningVisual(entry, now)
+			entry.visualDirty = false
 		elseif entry.state == "Active" then
 			applyActiveVisual(entry, now)
+			entry.visualDirty = false
 		end
 	end
 end
@@ -580,6 +614,7 @@ function LaserVisualsController.ResetVisuals()
 	for _, entry in entriesByPairId do
 		entry.state = "Safe"
 		entry.stateChangedAt = os.clock()
+		entry.visualDirty = false
 		applySafeVisual(entry)
 	end
 end

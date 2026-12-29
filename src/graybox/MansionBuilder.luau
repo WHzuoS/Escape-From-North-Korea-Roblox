@@ -152,6 +152,7 @@ local function addDoorSurfaceLabel(
 		gui.Face = face
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 20
+		gui.MaxDistance = 120
 		gui.Parent = door
 
 		local bg = Instance.new("Frame")
@@ -374,6 +375,7 @@ local function buildPedestalAndTrophy(room: Instance)
 	keyGui.PixelsPerStud = 40
 	keyGui.LightInfluence = 0
 	keyGui.Brightness = 0.85
+	keyGui.MaxDistance = 80
 	keyGui.Parent = keycard
 
 	local keyBg = Instance.new("Frame")
@@ -424,25 +426,59 @@ local function buildPedestalAndTrophy(room: Instance)
 	spotLight.Color = Color3.fromRGB(255, 240, 195)
 	spotLight.Parent = spotHolder
 
-	-- Flanking gold stanchions beside the pedestal (wide enough to keep sightline clear)
+	-- Flanking gold stanchions with draped crimson velvet ropes (front +Z approach stays wide open)
 	for _, xSide in { -5.5, 5.5 } do
-		local postPos = pedestalCenter + Vector3.new(xSide, 0, 0)
-		GrayboxPrimitives.MakePart({
-			name = "StanchionBase",
-			position = postPos + Vector3.new(0, 0.2, 0),
-			size = Vector3.new(1.2, 0.4, 1.2),
-			color = Color3.fromRGB(228, 186, 54),
-			material = Enum.Material.Metal,
-			parent = pedestalModel,
-		})
-		GrayboxPrimitives.MakePart({
-			name = "StanchionPost",
-			position = postPos + Vector3.new(0, 1.9, 0),
-			size = Vector3.new(0.35, 3.0, 0.35),
-			color = Color3.fromRGB(228, 186, 54),
-			material = Enum.Material.Metal,
-			parent = pedestalModel,
-		})
+		for _, zOff in { -2.8, 2.8 } do
+			local postPos = pedestalCenter + Vector3.new(xSide, 0, zOff)
+			GrayboxPrimitives.MakePart({
+				name = `StanchionBase_{xSide}_{zOff}`,
+				position = postPos + Vector3.new(0, 0.2, 0),
+				size = Vector3.new(1.2, 0.4, 1.2),
+				color = Color3.fromRGB(228, 186, 54),
+				material = Enum.Material.Metal,
+				parent = pedestalModel,
+			})
+			GrayboxPrimitives.MakePart({
+				name = `StanchionPost_{xSide}_{zOff}`,
+				position = postPos + Vector3.new(0, 1.9, 0),
+				size = Vector3.new(0.35, 3.0, 0.35),
+				color = Color3.fromRGB(228, 186, 54),
+				material = Enum.Material.Metal,
+				parent = pedestalModel,
+			})
+			GrayboxPrimitives.MakePart({
+				name = `StanchionFinial_{xSide}_{zOff}`,
+				position = postPos + Vector3.new(0, 3.55, 0),
+				size = Vector3.new(0.5, 0.5, 0.5),
+				shape = Enum.PartType.Ball,
+				color = Color3.fromRGB(242, 202, 68),
+				material = Enum.Material.Metal,
+				canCollide = false,
+				parent = pedestalModel,
+			})
+		end
+		-- 3 curved draped crimson velvet rope segments joining Z = -2.8 to Z = +2.8
+		local pStart = pedestalCenter + Vector3.new(xSide, 2.95, -2.8)
+		local pEnd = pedestalCenter + Vector3.new(xSide, 2.95, 2.8)
+		local ropeSegs = 3
+		for s = 1, ropeSegs do
+			local t0 = (s - 1) / ropeSegs
+			local t1 = s / ropeSegs
+			local a = pStart:Lerp(pEnd, t0) - Vector3.new(0, 4 * 0.75 * t0 * (1 - t0), 0)
+			local b = pStart:Lerp(pEnd, t1) - Vector3.new(0, 4 * 0.75 * t1 * (1 - t1), 0)
+			local len = (b - a).Magnitude
+			local mid = (a + b) * 0.5
+			GrayboxPrimitives.MakePart({
+				name = `VelvetRope_{xSide}_{s}`,
+				cframe = CFrame.lookAt(mid, b) * CFrame.Angles(0, math.rad(90), 0),
+				size = Vector3.new(len + 0.08, 0.22, 0.22),
+				shape = Enum.PartType.Cylinder,
+				color = Color3.fromRGB(165, 22, 34),
+				material = Enum.Material.Fabric,
+				canCollide = false,
+				parent = pedestalModel,
+			})
+		end
 	end
 end
 
@@ -477,6 +513,7 @@ local function makeMansionMovingPlatform(
 	gui.Face = Enum.NormalId.Top
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 20
+	gui.MaxDistance = 120
 	gui.Parent = platform
 
 	local label = Instance.new("TextLabel")
@@ -485,7 +522,7 @@ local function makeMansionMovingPlatform(
 	label.Size = UDim2.fromOffset(size.X * 18, size.Z * 16)
 	label.Rotation = 90
 	label.BackgroundTransparency = 1
-	label.Text = "◄\u{00A0}◆\u{00A0}►"
+	label.Text = "←\u{00A0}◆\u{00A0}→"
 	label.TextColor3 = Color3.fromRGB(48, 22, 18)
 	label.TextScaled = true
 	label.Font = Enum.Font.GothamBlack
@@ -760,11 +797,76 @@ local function buildPortraitGallery(parent: Instance)
 		parent = room,
 	})
 
-	-- Decorative gilded portraits along both walls
+	-- Decorative gilded portraits along both walls with unique procedural royal artwork
+	local portraitSpecs = {
+		{
+			title = "BIG KIM I",
+			sub = "1998 — FOREVER",
+			bg = Color3.fromRGB(118, 24, 34),
+			accent = Color3.fromRGB(242, 198, 64),
+			emblem = "★",
+		},
+		{
+			title = "GLORIOUS HAIR",
+			sub = "STYLE #01",
+			bg = Color3.fromRGB(28, 56, 98),
+			accent = Color3.fromRGB(238, 196, 72),
+			emblem = "▲",
+		},
+		{
+			title = "SUPREME SNOOZE",
+			sub = "ROYAL NAP",
+			bg = Color3.fromRGB(64, 32, 78),
+			accent = Color3.fromRGB(244, 206, 86),
+			emblem = "◆",
+		},
+		{
+			title = "GOLF SCORE: 18",
+			sub = "HOLE-IN-ONE",
+			bg = Color3.fromRGB(28, 78, 52),
+			accent = Color3.fromRGB(246, 212, 82),
+			emblem = "●",
+		},
+		{
+			title = "BEST DRESSED",
+			sub = "GOLD WAISTBAND",
+			bg = Color3.fromRGB(132, 62, 24),
+			accent = Color3.fromRGB(252, 216, 92),
+			emblem = "■",
+		},
+		{
+			title = "PARADE JUDGE",
+			sub = "CLAP SCORE 10/10",
+			bg = Color3.fromRGB(98, 22, 46),
+			accent = Color3.fromRGB(240, 198, 68),
+			emblem = "★",
+		},
+		{
+			title = "WIFI BANNER",
+			sub = "NO BAO ALLOWED",
+			bg = Color3.fromRGB(32, 48, 72),
+			accent = Color3.fromRGB(224, 92, 82),
+			emblem = "!",
+		},
+		{
+			title = "ETERNAL SMILE",
+			sub = "MANDATORY",
+			bg = Color3.fromRGB(82, 58, 24),
+			accent = Color3.fromRGB(248, 214, 96),
+			emblem = "◆",
+		},
+	}
+	local portraitIdx = 0
 	for i, zPos in { 84, 64, 44, 24 } do
 		for _, xSide in { -9.75, 9.75 } do
+			portraitIdx += 1
+			local spec = portraitSpecs[portraitIdx] or portraitSpecs[1]
+			local canvasX = if xSide < 0 then -9.52 else 9.52
+			local canvasCF = if xSide < 0
+				then facePlusX(ORIGIN + Vector3.new(canvasX, 8.5, zPos))
+				else faceMinusX(ORIGIN + Vector3.new(canvasX, 8.5, zPos))
 			GrayboxPrimitives.MakePart({
-				name = `PortraitFrame_{i}`,
+				name = `PortraitFrame_{i}_{if xSide < 0 then "W" else "E"}`,
 				position = ORIGIN + Vector3.new(xSide, 8.5, zPos),
 				size = Vector3.new(0.35, 6.2, 5.2),
 				color = Color3.fromRGB(228, 186, 54),
@@ -772,15 +874,177 @@ local function buildPortraitGallery(parent: Instance)
 				canCollide = false,
 				parent = room,
 			})
-			GrayboxPrimitives.MakePart({
-				name = `PortraitCanvas_{i}`,
-				position = ORIGIN + Vector3.new(if xSide < 0 then -9.52 else 9.52, 8.5, zPos),
-				size = Vector3.new(0.12, 5.2, 4.2),
-				color = Color3.fromRGB(68, 28, 34),
-				material = Enum.Material.Fabric,
+			local canvas = GrayboxPrimitives.MakePart({
+				name = `PortraitCanvas_{i}_{if xSide < 0 then "W" else "E"}`,
+				cframe = canvasCF,
+				size = Vector3.new(4.2, 5.2, 0.12),
+				color = spec.bg,
+				material = Enum.Material.SmoothPlastic,
 				canCollide = false,
 				parent = room,
 			})
+
+			local pGui = Instance.new("SurfaceGui")
+			pGui.Name = "PortraitArtGui"
+			pGui.Face = Enum.NormalId.Front
+			pGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+			pGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			pGui.PixelsPerStud = 36
+			pGui.LightInfluence = 0.2
+			pGui.MaxDistance = 120
+			pGui.Parent = canvas
+
+			local pBg = Instance.new("Frame")
+			pBg.Size = UDim2.fromScale(1, 1)
+			pBg.BackgroundColor3 = spec.bg
+			pBg.BorderSizePixel = 0
+			pBg.ZIndex = 1
+			pBg.Parent = pGui
+
+			local pBorder = Instance.new("Frame")
+			pBorder.AnchorPoint = Vector2.new(0.5, 0.5)
+			pBorder.Position = UDim2.fromScale(0.5, 0.5)
+			pBorder.Size = UDim2.fromScale(0.9, 0.92)
+			pBorder.BackgroundTransparency = 1
+			pBorder.ZIndex = 2
+			pBorder.Parent = pBg
+
+			local pStroke = Instance.new("UIStroke")
+			pStroke.Color = spec.accent
+			pStroke.Thickness = 4
+			pStroke.Parent = pBorder
+
+			-- Layered stylized Big Kim bust portrait silhouette inside gilded oval mat
+			local oval = Instance.new("Frame")
+			oval.AnchorPoint = Vector2.new(0.5, 0.4)
+			oval.Position = UDim2.fromScale(0.5, 0.38)
+			oval.Size = UDim2.fromScale(0.68, 0.58)
+			oval.BackgroundColor3 = Color3.fromRGB(28, 22, 24)
+			oval.BorderSizePixel = 0
+			oval.ClipsDescendants = true
+			oval.ZIndex = 3
+			oval.Parent = pBorder
+
+			local ovalCorner = Instance.new("UICorner")
+			ovalCorner.CornerRadius = UDim.new(0.5, 0)
+			ovalCorner.Parent = oval
+
+			local ovalStroke = Instance.new("UIStroke")
+			ovalStroke.Color = spec.accent
+			ovalStroke.Thickness = 3
+			ovalStroke.Parent = oval
+
+			-- Suit shoulders
+			local shoulders = Instance.new("Frame")
+			shoulders.AnchorPoint = Vector2.new(0.5, 1)
+			shoulders.Position = UDim2.fromScale(0.5, 1.08)
+			shoulders.Size = UDim2.fromScale(0.84, 0.42)
+			shoulders.BackgroundColor3 = Color3.fromRGB(36, 40, 48)
+			shoulders.BorderSizePixel = 0
+			shoulders.ZIndex = 4
+			shoulders.Parent = oval
+			local shCorner = Instance.new("UICorner")
+			shCorner.CornerRadius = UDim.new(0.35, 0)
+			shCorner.Parent = shoulders
+
+			-- White shirt collar & crimson tie
+			local collar = Instance.new("Frame")
+			collar.AnchorPoint = Vector2.new(0.5, 0)
+			collar.Position = UDim2.fromScale(0.5, 0.04)
+			collar.Size = UDim2.fromScale(0.28, 0.42)
+			collar.BackgroundColor3 = Color3.fromRGB(242, 238, 228)
+			collar.BorderSizePixel = 0
+			collar.ZIndex = 5
+			collar.Parent = shoulders
+			local tie = Instance.new("Frame")
+			tie.AnchorPoint = Vector2.new(0.5, 0)
+			tie.Position = UDim2.fromScale(0.5, 0.14)
+			tie.Size = UDim2.fromScale(0.11, 0.56)
+			tie.BackgroundColor3 = Color3.fromRGB(192, 34, 42)
+			tie.BorderSizePixel = 0
+			tie.ZIndex = 6
+			tie.Parent = shoulders
+
+			-- Gold medal badge on lapel
+			local medal = Instance.new("Frame")
+			medal.Position = UDim2.fromScale(0.18, 0.24)
+			medal.Size = UDim2.fromScale(0.14, 0.24)
+			medal.BackgroundColor3 = spec.accent
+			medal.BorderSizePixel = 0
+			medal.ZIndex = 6
+			medal.Parent = shoulders
+			local medalCorner = Instance.new("UICorner")
+			medalCorner.CornerRadius = UDim.new(0.5, 0)
+			medalCorner.Parent = medal
+
+			-- Head oval & iconic flat-top haircut
+			local headFrame = Instance.new("Frame")
+			headFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+			headFrame.Position = UDim2.fromScale(0.5, 0.44)
+			headFrame.Size = UDim2.fromScale(0.46, 0.46)
+			headFrame.BackgroundColor3 = Color3.fromRGB(236, 198, 162)
+			headFrame.BorderSizePixel = 0
+			headFrame.ZIndex = 5
+			headFrame.Parent = oval
+			local headCorner = Instance.new("UICorner")
+			headCorner.CornerRadius = UDim.new(0.42, 0)
+			headCorner.Parent = headFrame
+
+			local hair = Instance.new("Frame")
+			hair.AnchorPoint = Vector2.new(0.5, 0)
+			hair.Position = UDim2.fromScale(0.5, -0.14)
+			hair.Size = UDim2.fromScale(1.06, 0.38)
+			hair.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+			hair.BorderSizePixel = 0
+			hair.ZIndex = 6
+			hair.Parent = headFrame
+
+			-- Subtle emblem watermark in upper-right corner of oval
+			local emblem = Instance.new("TextLabel")
+			emblem.Position = UDim2.fromScale(0.72, 0.08)
+			emblem.Size = UDim2.fromScale(0.22, 0.22)
+			emblem.BackgroundTransparency = 1
+			emblem.Text = spec.emblem
+			emblem.TextColor3 = spec.accent
+			emblem.Font = Enum.Font.GothamBlack
+			emblem.TextScaled = true
+			emblem.ZIndex = 7
+			emblem.Parent = oval
+
+			local plaque = Instance.new("Frame")
+			plaque.AnchorPoint = Vector2.new(0.5, 1)
+			plaque.Position = UDim2.fromScale(0.5, 0.94)
+			plaque.Size = UDim2.fromScale(0.86, 0.24)
+			plaque.BackgroundColor3 = Color3.fromRGB(26, 20, 18)
+			plaque.BorderSizePixel = 0
+			plaque.ZIndex = 4
+			plaque.Parent = pBorder
+
+			local plaqueStroke = Instance.new("UIStroke")
+			plaqueStroke.Color = spec.accent
+			plaqueStroke.Thickness = 2
+			plaqueStroke.Parent = plaque
+
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.Size = UDim2.fromScale(1, 0.56)
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.Text = spec.title
+			titleLbl.TextColor3 = spec.accent
+			titleLbl.Font = Enum.Font.GothamBlack
+			titleLbl.TextScaled = true
+			titleLbl.ZIndex = 5
+			titleLbl.Parent = plaque
+
+			local subLbl = Instance.new("TextLabel")
+			subLbl.Position = UDim2.fromScale(0, 0.56)
+			subLbl.Size = UDim2.fromScale(1, 0.44)
+			subLbl.BackgroundTransparency = 1
+			subLbl.Text = spec.sub
+			subLbl.TextColor3 = Color3.fromRGB(238, 230, 212)
+			subLbl.Font = Enum.Font.GothamBold
+			subLbl.TextScaled = true
+			subLbl.ZIndex = 5
+			subLbl.Parent = plaque
 		end
 	end
 
@@ -973,18 +1237,42 @@ local function buildBedroom(parent: Instance)
 		material = Enum.Material.Wood,
 		parent = room,
 	})
-	GrayboxPrimitives.MakePart({
+	local mirror = GrayboxPrimitives.MakePart({
 		name = "RoyalDresserMirror",
-		position = ORIGIN + Vector3.new(14.55, 6.4, -18),
-		size = Vector3.new(0.35, 4.2, 6.4),
-		color = Color3.fromRGB(180, 206, 224),
-		material = Enum.Material.Glass,
+		position = ORIGIN + Vector3.new(14.56, 6.4, -18),
+		size = Vector3.new(0.16, 4.3, 6.5),
+		color = Color3.fromRGB(110, 134, 152),
+		material = Enum.Material.SmoothPlastic,
 		parent = room,
 	})
+	mirror.Reflectance = 0.45
+	local mirrorGui = Instance.new("SurfaceGui")
+	mirrorGui.Name = "MirrorSheenGui"
+	mirrorGui.Face = Enum.NormalId.Left
+	mirrorGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	mirrorGui.PixelsPerStud = 24
+	mirrorGui.LightInfluence = 0.65
+	mirrorGui.MaxDistance = 100
+	mirrorGui.Parent = mirror
+	local sheen = Instance.new("Frame")
+	sheen.Size = UDim2.fromScale(1, 1)
+	sheen.BackgroundColor3 = Color3.fromRGB(210, 230, 245)
+	sheen.BackgroundTransparency = 0.72
+	sheen.BorderSizePixel = 0
+	sheen.Parent = mirrorGui
+	local sheenGrad = Instance.new("UIGradient")
+	sheenGrad.Rotation = 35
+	sheenGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.9),
+		NumberSequenceKeypoint.new(0.35, 0.35),
+		NumberSequenceKeypoint.new(0.55, 0.85),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sheenGrad.Parent = sheen
 	GrayboxPrimitives.MakePart({
 		name = "RoyalDresserFrame",
-		position = ORIGIN + Vector3.new(14.68, 6.4, -18),
-		size = Vector3.new(0.25, 4.9, 7.1),
+		position = ORIGIN + Vector3.new(14.78, 6.4, -18),
+		size = Vector3.new(0.24, 5.0, 7.2),
 		color = Color3.fromRGB(228, 186, 54),
 		material = Enum.Material.Metal,
 		parent = room,
@@ -992,20 +1280,20 @@ local function buildBedroom(parent: Instance)
 
 	buildPedestalAndTrophy(room)
 
-	-- Prompt sign mounted on the back wall behind the pedestal for clear objective reading
+	-- Prompt signs mounted cleanly above MansionHallwayDoor (Y = 12.0)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"BIG KIM'S ROYAL WARDROBE",
-		facePlusZ(ORIGIN + Vector3.new(0, 14.0, -33.7)),
-		Vector3.new(13, 1.8, 0.25),
+		facePlusZ(ORIGIN + Vector3.new(0, 14.6, -33.7)),
+		Vector3.new(13, 1.5, 0.25),
 		Color3.fromRGB(64, 18, 22),
 		Color3.fromRGB(255, 220, 96)
 	)
 	GrayboxPrimitives.MakeSign(
 		room,
 		"HALLWAY → GARAGE",
-		facePlusZ(ORIGIN + Vector3.new(0, 12.2, -33.7)),
-		Vector3.new(10, 1.3, 0.25),
+		facePlusZ(ORIGIN + Vector3.new(0, 12.9, -33.7)),
+		Vector3.new(10, 1.2, 0.25),
 		Color3.fromRGB(28, 34, 42),
 		Color3.fromRGB(120, 240, 255)
 	)
@@ -1466,7 +1754,7 @@ local function buildCourtyardChasmWing(parent: Instance)
 		Color3.fromRGB(245, 255, 245)
 	)
 
-	for _, lightZ in { -168, -198, -230, -262 } do
+	for _, lightZ in { -174, -193, -225, -262 } do
 		addCeilingLight(
 			room,
 			ORIGIN + Vector3.new(0, 17.6, lightZ),
@@ -1513,11 +1801,11 @@ local function buildGetawayCar(parent: Instance): Model
 		parent = car,
 	})
 
-	-- Cabin roof and A/B/C pillars (non-colliding so players seat inside cleanly)
+	-- Raised cabin roof and A/B/C pillars (non-colliding; extra headroom for seated avatars & trophy)
 	GrayboxPrimitives.MakePart({
 		name = "CarRoof",
-		position = basePos + Vector3.new(0, 5.2, 1.0),
-		size = Vector3.new(7.4, 0.5, 8.6),
+		position = basePos + Vector3.new(0, 6.75, 1.0),
+		size = Vector3.new(7.4, 0.45, 8.6),
 		color = goldPaint,
 		material = Enum.Material.Metal,
 		canCollide = false,
@@ -1526,9 +1814,9 @@ local function buildGetawayCar(parent: Instance): Model
 	for _, xSide in { -3.55, 3.55 } do
 		GrayboxPrimitives.MakePart({
 			name = "CarPillarA",
-			cframe = CFrame.new(basePos + Vector3.new(xSide, 4.15, -3.45))
-				* CFrame.Angles(math.rad(-24), 0, 0),
-			size = Vector3.new(0.35, 2.05, 0.35),
+			cframe = CFrame.new(basePos + Vector3.new(xSide, 4.92, -3.75))
+				* CFrame.Angles(math.rad(16), 0, 0),
+			size = Vector3.new(0.35, 3.38, 0.35),
 			color = goldPaint,
 			material = Enum.Material.Metal,
 			canCollide = false,
@@ -1536,8 +1824,8 @@ local function buildGetawayCar(parent: Instance): Model
 		})
 		GrayboxPrimitives.MakePart({
 			name = "CarPillarB",
-			position = basePos + Vector3.new(xSide, 4.15, 0.8),
-			size = Vector3.new(0.35, 1.85, 0.45),
+			position = basePos + Vector3.new(xSide, 4.92, 0.8),
+			size = Vector3.new(0.35, 3.3, 0.45),
 			color = goldPaint,
 			material = Enum.Material.Metal,
 			canCollide = false,
@@ -1545,9 +1833,9 @@ local function buildGetawayCar(parent: Instance): Model
 		})
 		GrayboxPrimitives.MakePart({
 			name = "CarPillarC",
-			cframe = CFrame.new(basePos + Vector3.new(xSide, 4.15, 5.32))
-				* CFrame.Angles(math.rad(20), 0, 0),
-			size = Vector3.new(0.35, 2.0, 0.45),
+			cframe = CFrame.new(basePos + Vector3.new(xSide, 4.92, 5.75))
+				* CFrame.Angles(math.rad(-16), 0, 0),
+			size = Vector3.new(0.35, 3.38, 0.45),
 			color = goldPaint,
 			material = Enum.Material.Metal,
 			canCollide = false,
@@ -1556,9 +1844,9 @@ local function buildGetawayCar(parent: Instance): Model
 	end
 	GrayboxPrimitives.MakePart({
 		name = "Windshield",
-		cframe = CFrame.new(basePos + Vector3.new(0, 4.25, -3.4))
-			* CFrame.Angles(math.rad(-24), 0, 0),
-		size = Vector3.new(7.1, 1.9, 0.28),
+		cframe = CFrame.new(basePos + Vector3.new(0, 4.92, -3.75))
+			* CFrame.Angles(math.rad(16), 0, 0),
+		size = Vector3.new(7.1, 3.25, 0.24),
 		color = glassColor,
 		material = Enum.Material.Glass,
 		transparency = 0.35,
@@ -1567,9 +1855,9 @@ local function buildGetawayCar(parent: Instance): Model
 	})
 	GrayboxPrimitives.MakePart({
 		name = "RearWindow",
-		cframe = CFrame.new(basePos + Vector3.new(0, 4.25, 5.3))
-			* CFrame.Angles(math.rad(20), 0, 0),
-		size = Vector3.new(7.1, 1.85, 0.28),
+		cframe = CFrame.new(basePos + Vector3.new(0, 4.92, 5.75))
+			* CFrame.Angles(math.rad(-16), 0, 0),
+		size = Vector3.new(7.1, 3.25, 0.24),
 		color = glassColor,
 		material = Enum.Material.Glass,
 		transparency = 0.35,
@@ -1627,7 +1915,7 @@ local function buildGetawayCar(parent: Instance): Model
 		})
 	end
 
-	-- 4 Cylindrical wheels resting flush on Y = 0 (radius = 1.45 -> center Y = 1.45)
+	-- 4 Cylindrical wheels resting upright flush on Y = 0 (Roblox Cylinder axle is along X)
 	local wheelOffsets = {
 		Vector3.new(-4.45, 1.45, -5.0),
 		Vector3.new(4.45, 1.45, -5.0),
@@ -1637,22 +1925,32 @@ local function buildGetawayCar(parent: Instance): Model
 	for i, offset in wheelOffsets do
 		GrayboxPrimitives.MakePart({
 			name = `Wheel_{i}`,
-			cframe = CFrame.new(basePos + offset) * CFrame.Angles(0, 0, math.rad(90)),
+			cframe = CFrame.new(basePos + offset),
 			size = Vector3.new(1.2, 2.9, 2.9),
 			color = tireColor,
 			material = Enum.Material.Rubber,
 			shape = Enum.PartType.Cylinder,
 			parent = car,
 		})
+		GrayboxPrimitives.MakePart({
+			name = `WheelRim_{i}`,
+			cframe = CFrame.new(basePos + offset),
+			size = Vector3.new(1.26, 1.5, 1.5),
+			color = rimColor,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = car,
+		})
 	end
 
-	-- 5 Seat anchors inside the cabin (2 front, 3 back) so up to 5 party members seat cleanly
+	-- 5 Seat anchors inside the cabin (2 front, 3 back) lowered for generous roof clearance
 	local seatOffsets = {
-		Vector3.new(-2.0, 2.6, -1.2), -- Driver
-		Vector3.new(2.0, 2.6, -1.2), -- Front passenger
-		Vector3.new(-2.4, 2.6, 2.8), -- Rear left
-		Vector3.new(0.0, 2.6, 2.8), -- Rear center
-		Vector3.new(2.4, 2.6, 2.8), -- Rear right
+		Vector3.new(-2.0, 1.65, -1.2), -- Driver
+		Vector3.new(2.0, 1.65, -1.2), -- Front passenger
+		Vector3.new(-2.4, 1.65, 2.8), -- Rear left
+		Vector3.new(0.0, 1.65, 2.8), -- Rear center
+		Vector3.new(2.4, 1.65, 2.8), -- Rear right
 	}
 	for i, offset in seatOffsets do
 		local seat: BasePart
@@ -1965,6 +2263,112 @@ local function buildDriveway(parent: Instance)
 			size = Vector3.new(1.2, 14, 1.2),
 			color = Color3.fromRGB(54, 58, 66),
 			material = Enum.Material.Metal,
+			parent = driveway,
+		})
+	end
+
+	-- Exterior Palace Grounds framing so Driveway never floats in a sky void
+	local lawnColor = Color3.fromRGB(52, 92, 54)
+	local wallStoneColor = Color3.fromRGB(128, 122, 112)
+	-- Flanking lawns clear of Courtyard/Garage/Foyer pits (|X| >= 16.5, Z in [-540..-280])
+	for _, xSign in { -1, 1 } do
+		GrayboxPrimitives.MakePart({
+			name = if xSign < 0 then "EstateLawn_West" else "EstateLawn_East",
+			position = ORIGIN + Vector3.new(xSign * 118.25, -1.0, -410),
+			size = Vector3.new(203.5, 1.0, 260),
+			color = lawnColor,
+			material = Enum.Material.Grass,
+			parent = driveway,
+		})
+		GrayboxPrimitives.MakePart({
+			name = if xSign < 0 then "EstatePerimeterWall_West" else "EstatePerimeterWall_East",
+			position = ORIGIN + Vector3.new(xSign * 48, 3.5, -400),
+			size = Vector3.new(2.0, 7.0, 220),
+			color = wallStoneColor,
+			material = Enum.Material.Concrete,
+			parent = driveway,
+		})
+		-- Stylized evergreen trees lining the estate lawn
+		for _, tz in { -325, -352, -379, -418, -448, -478 } do
+			for _, txDist in { 24, 34 } do
+				local tx = xSign * txDist
+				GrayboxPrimitives.MakePart({
+					name = `TreeTrunk_{tx}_{tz}`,
+					position = ORIGIN + Vector3.new(tx, 3.0, tz),
+					size = Vector3.new(1.4, 6.0, 1.4),
+					color = Color3.fromRGB(92, 66, 44),
+					material = Enum.Material.Wood,
+					canCollide = false,
+					parent = driveway,
+				})
+				GrayboxPrimitives.MakePart({
+					name = `TreeCanopyLow_{tx}_{tz}`,
+					position = ORIGIN + Vector3.new(tx, 8.2, tz),
+					size = Vector3.new(6.8, 5.2, 6.8),
+					color = Color3.fromRGB(36, 76, 42),
+					material = Enum.Material.Grass,
+					canCollide = false,
+					parent = driveway,
+				})
+				GrayboxPrimitives.MakePart({
+					name = `TreeCanopyTop_{tx}_{tz}`,
+					position = ORIGIN + Vector3.new(tx, 12.6, tz),
+					size = Vector3.new(4.4, 4.4, 4.4),
+					color = Color3.fromRGB(44, 92, 48),
+					material = Enum.Material.Grass,
+					canCollide = false,
+					parent = driveway,
+				})
+			end
+		end
+	end
+
+	-- Horizon road & lawn apron beyond the escape gate (Z in [-540..-404])
+	GrayboxPrimitives.MakePart({
+		name = "RoadExtension",
+		position = ORIGIN + Vector3.new(0, -0.5, -472),
+		size = Vector3.new(24, 1.0, 136),
+		color = Color3.fromRGB(48, 50, 56),
+		material = Enum.Material.Asphalt,
+		parent = driveway,
+	})
+	GrayboxPrimitives.MakePart({
+		name = "HorizonLawnStrip",
+		position = ORIGIN + Vector3.new(0, -1.0, -472),
+		size = Vector3.new(33, 1.0, 136),
+		color = lawnColor,
+		material = Enum.Material.Grass,
+		parent = driveway,
+	})
+	for zPos = -414, -530, -14 do
+		GrayboxPrimitives.MakePart({
+			name = "ExtensionCenterStripe",
+			position = ORIGIN + Vector3.new(0, 0.03, zPos),
+			size = Vector3.new(0.55, 0.06, 6.2),
+			color = Color3.fromRGB(245, 206, 56),
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			castShadow = false,
+			parent = driveway,
+		})
+	end
+
+	-- Distant hillside silhouettes closing the far horizon
+	for i, hill in
+		{
+			{ x = -90, w = 130, h = 42, z = -525 },
+			{ x = 0, w = 160, h = 52, z = -535 },
+			{ x = 95, w = 140, h = 44, z = -522 },
+		}
+	do
+		GrayboxPrimitives.MakePart({
+			name = `HorizonHill_{i}`,
+			position = ORIGIN + Vector3.new(hill.x, hill.h * 0.5 - 2, hill.z),
+			size = Vector3.new(hill.w, hill.h, 28),
+			color = Color3.fromRGB(48, 70, 56),
+			material = Enum.Material.Grass,
+			canCollide = false,
+			castShadow = false,
 			parent = driveway,
 		})
 	end

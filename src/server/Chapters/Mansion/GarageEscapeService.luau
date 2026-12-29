@@ -65,7 +65,7 @@ local ESCAPE_DURATION_SECONDS = 3.6
 local REV_PHASE_SECONDS = 0.7
 local DRIVE_DURATION_SECONDS = 2.6
 local DRIVE_DISTANCE_STUDS = 80
-local SEAT_ROOT_HEIGHT_OFFSET = 1.4
+local SEAT_ROOT_HEIGHT_OFFSET = 1.05
 
 local GarageEscapeService = {
 	Priority = 40,

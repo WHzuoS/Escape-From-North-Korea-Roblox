@@ -7,9 +7,75 @@ export type ObstacleBox = {
 	maxZ: number,
 }
 
+export type VerticalObstacleBox = {
+	minX: number,
+	maxX: number,
+	minZ: number,
+	maxZ: number,
+	minY: number,
+	maxY: number,
+}
+
+export type PatrolMode = "PingPong" | "Loop"
+
 local GuardNavigation = {}
 
 local EPSILON = 1e-6
+
+function GuardNavigation.IsWithinVerticalBand(
+	y: number,
+	minY: number,
+	maxY: number,
+	tolerance: number?
+): boolean
+	local tol = tolerance or 0
+	return y >= (minY - tol) and y <= (maxY + tol)
+end
+
+function GuardNavigation.FilterObstaclesByVerticalBand(
+	obstacles: { VerticalObstacleBox },
+	minY: number,
+	maxY: number
+): { ObstacleBox }
+	local filtered: { ObstacleBox } = {}
+	for _, box in obstacles do
+		if box.maxY >= minY and box.minY <= maxY then
+			table.insert(filtered, {
+				minX = box.minX,
+				maxX = box.maxX,
+				minZ = box.minZ,
+				maxZ = box.maxZ,
+			})
+		end
+	end
+	return filtered
+end
+
+function GuardNavigation.AdvancePatrolWaypoint(
+	currentIndex: number,
+	direction: number,
+	waypointCount: number,
+	mode: PatrolMode?
+): (number, number, boolean)
+	if waypointCount <= 1 then
+		return 1, direction, false
+	end
+
+	if mode == "Loop" then
+		local clamped = math.clamp(currentIndex, 1, waypointCount)
+		local nextIdx = (clamped % waypointCount) + 1
+		return nextIdx, 1, false
+	end
+
+	local dir = if direction < 0 then -1 else 1
+	local nextIdx = currentIndex + dir
+	if nextIdx > waypointCount then
+		return waypointCount - 1, -1, true
+	elseif nextIdx < 1 then
+		return 2, 1, true
+	end
+	return nextIdx, dir, false
+end
 
 function GuardNavigation.SegmentIntersectsAABB(
 	ax: number,
@@ -289,6 +355,120 @@ function GuardNavigation.ComputeSteeredTarget(
 		return resolvedGoalX, resolvedGoalZ
 	end
 
+	-- 6-node shortest-path detour around blockingBox (start + up to 4 clear corners + goal)
+	local shrinkR = math.max(0.05, guardRadius - 0.05)
+	local blockMinX = blockingBox.minX - shrinkR
+	local blockMaxX = blockingBox.maxX + shrinkR
+	local blockMinZ = blockingBox.minZ - shrinkR
+	local blockMaxZ = blockingBox.maxZ + shrinkR
+
+	local function isPointBlocked(px: number, pz: number): boolean
+		if px > blockMinX and px < blockMaxX and pz > blockMinZ and pz < blockMaxZ then
+			return true
+		end
+		for _, box in obstacles do
+			if box ~= blockingBox then
+				if
+					px > box.minX - shrinkR
+					and px < box.maxX + shrinkR
+					and pz > box.minZ - shrinkR
+					and pz < box.maxZ + shrinkR
+				then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	type Node = { x: number, z: number }
+	local nodes: { Node } = {
+		{ x = fromX, z = fromZ },
+	}
+	local rawCorners: { Node } = {
+		{ x = blockingBox.minX - detourMargin, z = blockingBox.minZ - detourMargin },
+		{ x = blockingBox.maxX + detourMargin, z = blockingBox.minZ - detourMargin },
+		{ x = blockingBox.minX - detourMargin, z = blockingBox.maxZ + detourMargin },
+		{ x = blockingBox.maxX + detourMargin, z = blockingBox.maxZ + detourMargin },
+	}
+	for _, corner in rawCorners do
+		local cx = math.clamp(corner.x, minX, maxX)
+		local cz = math.clamp(corner.z, minZ, maxZ)
+		if not isPointBlocked(cx, cz) then
+			table.insert(nodes, { x = cx, z = cz })
+		end
+	end
+	local goalIdx = #nodes + 1
+	table.insert(nodes, { x = resolvedGoalX, z = resolvedGoalZ })
+
+	local nodeCount = #nodes
+	local dist: { number } = table.create(nodeCount, math.huge)
+	local prev: { number? } = table.create(nodeCount, nil)
+	local visited: { boolean } = table.create(nodeCount, false)
+	dist[1] = 0
+
+	for _ = 1, nodeCount do
+		local u: number? = nil
+		local bestDist = math.huge
+		for i = 1, nodeCount do
+			if not visited[i] and dist[i] < bestDist then
+				bestDist = dist[i]
+				u = i
+			end
+		end
+		if u == nil or u == goalIdx then
+			break
+		end
+		visited[u] = true
+		local nu = nodes[u]
+		for v = 1, nodeCount do
+			if not visited[v] then
+				local nv = nodes[v]
+				local blocked = GuardNavigation.SegmentIntersectsAABB(
+					nu.x,
+					nu.z,
+					nv.x,
+					nv.z,
+					blockMinX,
+					blockMaxX,
+					blockMinZ,
+					blockMaxZ
+				)
+				if not blocked then
+					local dx = nv.x - nu.x
+					local dz = nv.z - nu.z
+					local w = math.sqrt(dx * dx + dz * dz)
+					if dist[u] + w < dist[v] then
+						dist[v] = dist[u] + w
+						prev[v] = u
+					end
+				end
+			end
+		end
+	end
+
+	if dist[goalIdx] < math.huge then
+		local chain: { number } = {}
+		local cur: number? = goalIdx
+		while cur ~= nil do
+			table.insert(chain, cur)
+			if cur == 1 then
+				break
+			end
+			cur = prev[cur]
+		end
+		for i = #chain - 1, 1, -1 do
+			local wp = nodes[chain[i]]
+			local dx = wp.x - fromX
+			local dz = wp.z - fromZ
+			if dx * dx + dz * dz > 0.25 * 0.25 then
+				return wp.x, wp.z
+			end
+		end
+		return resolvedGoalX, resolvedGoalZ
+	end
+
+	-- Fallback heuristic if all 4 corners are pinned/blocked
 	local boxCenterX = (blockingBox.minX + blockingBox.maxX) * 0.5
 	local boxCenterZ = (blockingBox.minZ + blockingBox.maxZ) * 0.5
 
@@ -311,12 +491,49 @@ function GuardNavigation.ComputeSteeredTarget(
 	nearZ = math.clamp(nearZ, minZ, maxZ)
 	farZ = math.clamp(farZ, minZ, maxZ)
 
-	local alreadyOnOpenSide = if openOnPlusX then fromX >= openX - 0.25 else fromX <= openX + 0.25
+	local alreadyOnOpenSide = if openOnPlusX
+		then fromX >= blockingBox.maxX + guardRadius - 0.1
+		else fromX <= blockingBox.minX - guardRadius + 0.1
+	local alreadyPassingSide = if goMinusZ then fromZ <= boxCenterZ else fromZ >= boxCenterZ
 
-	if alreadyOnOpenSide then
+	if alreadyOnOpenSide or alreadyPassingSide then
 		return openX, farZ
 	end
 	return openX, nearZ
+end
+
+function GuardNavigation.StepHeadingYaw(
+	currentX: number,
+	currentZ: number,
+	desiredX: number,
+	desiredZ: number,
+	alpha: number
+): (number, number)
+	local desiredMag = math.sqrt(desiredX * desiredX + desiredZ * desiredZ)
+	local currentMag = math.sqrt(currentX * currentX + currentZ * currentZ)
+
+	if desiredMag < EPSILON then
+		if currentMag < EPSILON then
+			return 0, -1
+		end
+		return currentX / currentMag, currentZ / currentMag
+	end
+	if currentMag < EPSILON then
+		return desiredX / desiredMag, desiredZ / desiredMag
+	end
+
+	local currentYaw = math.atan2(currentX, currentZ)
+	local desiredYaw = math.atan2(desiredX, desiredZ)
+	local twoPi = 2 * math.pi
+	local delta = (desiredYaw - currentYaw + math.pi) % twoPi - math.pi
+
+	-- Break exact or near-exact antiparallel ±π ties deterministically so guards never stall.
+	if math.abs(math.abs(delta) - math.pi) <= 1e-4 then
+		delta = math.pi
+	end
+
+	local nextYaw = currentYaw + delta * math.clamp(alpha, 0, 1)
+	return math.sin(nextYaw), math.cos(nextYaw)
 end
 
 return table.freeze(GuardNavigation)

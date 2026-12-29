@@ -48,6 +48,7 @@ type ItemConfig = {
 	flagId: Types.PartyFlagId,
 	nextObjectiveId: string,
 	promptStrings: { actionText: string, objectText: string },
+	promptDistance: number?,
 }
 
 type GateConfig = {
@@ -96,11 +97,12 @@ local ITEM_CONFIGS: { [string]: ItemConfig } = {
 		flagId = ChapterConfig.Flags.HasShard :: Types.PartyFlagId,
 		nextObjectiveId = "OpenCellDoor",
 		promptStrings = Strings.Prompts.ToiletShard,
+		promptDistance = 6.5,
 	},
 	[Tags.InteractableIds.MaintenanceShovel] = {
 		itemId = Tags.InteractableIds.MaintenanceShovel,
 		flagId = ChapterConfig.Flags.HasShovel :: Types.PartyFlagId,
-		nextObjectiveId = "DigExitGrate",
+		nextObjectiveId = "DigShaft",
 		promptStrings = Strings.Prompts.MaintenanceShovel,
 	},
 }
@@ -171,7 +173,8 @@ end
 
 local function ensurePrompt(
 	host: Instance,
-	promptStrings: { actionText: string, objectText: string }
+	promptStrings: { actionText: string, objectText: string },
+	promptDistance: number?
 ): ProximityPrompt
 	local existing = host:FindFirstChild(PROMPT_NAME)
 	local prompt: ProximityPrompt
@@ -192,7 +195,7 @@ local function ensurePrompt(
 	prompt.ObjectText = promptStrings.objectText
 	prompt.HoldDuration = 0
 	prompt.RequiresLineOfSight = false
-	prompt.MaxActivationDistance = PROMPT_MAX_DISTANCE
+	prompt.MaxActivationDistance = promptDistance or PROMPT_MAX_DISTANCE
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.Enabled = true
 
@@ -597,7 +600,7 @@ local function bindInteractable(instance: Instance)
 		return
 	end
 
-	local prompt = ensurePrompt(host, config.promptStrings)
+	local prompt = ensurePrompt(host, config.promptStrings, config.promptDistance)
 	local promptConnection = prompt.Triggered:Connect(function(player: Player)
 		handleItemTriggered(player, config)
 	end)
@@ -658,7 +661,7 @@ local function bindGate(instance: Instance)
 	end
 
 	local parts, guis = collectGateVisuals(instance)
-	local prompt = ensurePrompt(host, config.promptStrings)
+	local prompt = ensurePrompt(host, config.promptStrings, config.promptDistance)
 	local promptConnection = prompt.Triggered:Connect(function(player: Player)
 		handleGateTriggered(player, config)
 	end)

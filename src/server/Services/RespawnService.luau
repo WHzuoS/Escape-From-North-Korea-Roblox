@@ -38,6 +38,7 @@ local FALLBACK_HIGHLIGHT_COLOR = Color3.fromRGB(248, 113, 113)
 
 local FAILURE_HIGHLIGHT_COLORS: { [string]: Color3 } = {
 	CaughtByGuard = Color3.fromRGB(251, 191, 36),
+	CaughtBySoldiers = Color3.fromRGB(239, 68, 68),
 	HitByLaser = Color3.fromRGB(239, 68, 68),
 	FellInSewage = Color3.fromRGB(132, 204, 22),
 	FellInPit = Color3.fromRGB(96, 165, 250),

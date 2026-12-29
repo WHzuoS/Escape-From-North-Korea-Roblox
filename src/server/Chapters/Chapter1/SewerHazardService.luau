@@ -17,6 +17,7 @@ local RunStateService = require(Services:WaitForChild("RunStateService"))
 
 type SewerDebrisTuningModule = {
 	ApplyVisualContrast: () -> (),
+	HasPlayerNearSewer: (maxHorizDist: number, maxVertDist: number) -> boolean,
 	UpdateMovingPlatforms: (elapsed: number) -> (),
 	Reset: () -> (),
 	VerifyPlatformGaps: () -> { string },
@@ -237,7 +238,7 @@ function SewerHazardService.Start()
 
 			platformElapsed += dt
 			local currentTuning = loadTuningModule()
-			if currentTuning ~= nil then
+			if currentTuning ~= nil and currentTuning.HasPlayerNearSewer(160, 70) then
 				currentTuning.UpdateMovingPlatforms(platformElapsed)
 			end
 		end)

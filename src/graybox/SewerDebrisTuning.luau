@@ -1,6 +1,7 @@
 --!strict
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -26,12 +27,12 @@ type MovingPlatformEntry = {
 	warningBanners: { Frame },
 	phase: string,
 	phaseOffset: number,
+	lastPhase: string,
+	lastFlashOn: boolean,
+	lastTransparency: number,
 }
 
-type SewageScrollTrack = {
-	sewage: BasePart,
-	scrollingFrame: Frame,
-}
+local SEWAGE_CHEVRON_TAG = "SewageChevronTrack"
 
 local CHAPTER_NAME = ChapterConfig.Chapters.Chapter1
 local APPLIED_ATTR = "SewerContrastApplied"
@@ -55,20 +56,18 @@ local SUBMERGED_OFFSET = -2.55
 local WARNING_SHIMMER_MAX = 0.28
 local SUBMERGED_TRANSPARENCY = 0.42
 
-local SEWAGE_SCROLL_SPEED = 0.14
-
 -- High-contrast accessible palettes (clear luminance separation even in grayscale)
 local SEWAGE_BAND_DARK = Color3.fromRGB(20, 28, 18)
 local SEWAGE_BAND_LIGHT = Color3.fromRGB(224, 248, 178)
 local SEWAGE_GLYPH_DARK = Color3.fromRGB(16, 22, 16)
 local SEWAGE_GLYPH_LIGHT = Color3.fromRGB(244, 255, 224)
 
-local STATIC_CAP_COLOR = Color3.fromRGB(226, 219, 200)
-local STATIC_TREAD_COLOR = Color3.fromRGB(52, 46, 38)
+local STATIC_CAP_COLOR = Color3.fromRGB(142, 114, 82)
+local STATIC_TREAD_COLOR = Color3.fromRGB(64, 48, 34)
 local RAIL_OUTER_COLOR = Color3.fromRGB(24, 26, 30)
-local STATIC_RAIL_LIP_COLOR = Color3.fromRGB(248, 248, 242)
+local STATIC_RAIL_LIP_COLOR = Color3.fromRGB(168, 146, 112)
 
-local MOVING_CAP_COLOR = Color3.fromRGB(246, 222, 134)
+local MOVING_CAP_COLOR = Color3.fromRGB(204, 150, 62)
 local MOVING_RAIL_LIP_COLOR = Color3.fromRGB(255, 198, 56)
 local MOVING_FLASH_BRIGHT = Color3.fromRGB(255, 252, 232)
 local MOVING_FLASH_DARK = Color3.fromRGB(32, 24, 20)
@@ -77,7 +76,7 @@ local MOVING_BADGE_BG = Color3.fromRGB(26, 24, 20)
 local SewerDebrisTuning = {}
 
 local movingPlatforms: { [BasePart]: MovingPlatformEntry } = {}
-local sewageScrollTracks: { [BasePart]: SewageScrollTrack } = {}
+local sewerAnchors: { BasePart } = {}
 
 local function matchesChapter1(instance: Instance): boolean
 	local chapterAttr = instance:GetAttribute(Tags.Attributes.Chapter)
@@ -141,12 +140,14 @@ local function decorateSewage(sewage: BasePart)
 	decor.Name = SEWAGE_DECOR_NAME
 	decor.Parent = sewage
 
+	-- Rotate overlay -90 deg around Y and swap X/Z so NormalId.Top Gui X spans
+	-- the 28-stud tunnel width (upright facing -Z) and Gui Y scrolls along the 154-stud tunnel length.
 	local topSurfaceOffset = sewage.Size.Y * 0.5 + 0.04
 	local surfacePlate = makeDecorPart(
 		decor,
 		"SewageSurfaceOverlay",
-		sewage.CFrame * CFrame.new(0, topSurfaceOffset, 0),
-		Vector3.new(sewage.Size.X, 0.06, sewage.Size.Z),
+		sewage.CFrame * CFrame.new(0, topSurfaceOffset, 0) * CFrame.Angles(0, math.rad(-90), 0),
+		Vector3.new(sewage.Size.Z, 0.06, sewage.Size.X),
 		SEWAGE_BAND_LIGHT,
 		Enum.Material.SmoothPlastic,
 		1
@@ -160,6 +161,7 @@ local function decorateSewage(sewage: BasePart)
 	gui.PixelsPerStud = 12
 	gui.LightInfluence = 0.15
 	gui.AlwaysOnTop = false
+	gui.MaxDistance = 150
 	gui.Parent = surfacePlate
 
 	local clip = Instance.new("Frame")
@@ -171,7 +173,7 @@ local function decorateSewage(sewage: BasePart)
 	clip.Parent = gui
 
 	-- Double-height scrolling track for seamless looping chevron bands.
-	local bandCountPerHalf = 10
+	local bandCountPerHalf = 14
 	local totalBands = bandCountPerHalf * 2
 	local track = Instance.new("Frame")
 	track.Name = "ChevronTrack"
@@ -196,7 +198,7 @@ local function decorateSewage(sewage: BasePart)
 		label.Name = "ChevronGlyphs"
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 1
-		label.Text = if isLight then "▼  ▲  ▼  ▲  ▼" else "▲  HAZARD  ▲  HAZARD  ▲"
+		label.Text = if isLight then "▼  TOXIC  ▼" else "▲  HAZARD  ▲"
 		label.TextColor3 = if isLight then SEWAGE_GLYPH_DARK else SEWAGE_GLYPH_LIGHT
 		label.TextTransparency = 0.1
 		label.TextScaled = true
@@ -204,10 +206,8 @@ local function decorateSewage(sewage: BasePart)
 		label.Parent = band
 	end
 
-	sewageScrollTracks[sewage] = {
-		sewage = sewage,
-		scrollingFrame = track,
-	}
+	CollectionService:AddTag(track, SEWAGE_CHEVRON_TAG)
+	table.insert(sewerAnchors, sewage)
 
 	-- Crisp high-contrast warning border strips along the long edges of the sewage basin.
 	for _, xSign in { -1, 1 } do
@@ -346,7 +346,7 @@ local function decoratePlatform(platform: BasePart)
 		baseCFrame * CFrame.new(0, topLocalY + 0.03, 0),
 		capSize,
 		capColor,
-		Enum.Material.SmoothPlastic,
+		Enum.Material.WoodPlanks,
 		0
 	)
 	table.insert(decorParts, {
@@ -363,8 +363,9 @@ local function decoratePlatform(platform: BasePart)
 	topGui.Face = Enum.NormalId.Top
 	topGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	topGui.PixelsPerStud = 24
-	topGui.LightInfluence = 0.2
+	topGui.LightInfluence = 0.75
 	topGui.AlwaysOnTop = false
+	topGui.MaxDistance = 120
 	topGui.Parent = capPart
 
 	if not isMoving then
@@ -374,7 +375,7 @@ local function decoratePlatform(platform: BasePart)
 			tread.Size = UDim2.fromScale(0.84, 0.09)
 			tread.Position = UDim2.fromScale(0.08, 0.1 + (i - 1) * 0.23)
 			tread.BackgroundColor3 = STATIC_TREAD_COLOR
-			tread.BackgroundTransparency = 0.18
+			tread.BackgroundTransparency = 0.35
 			tread.BorderSizePixel = 0
 			tread.Parent = topGui
 		end
@@ -434,6 +435,7 @@ local function decoratePlatform(platform: BasePart)
 			sideGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 			sideGui.PixelsPerStud = 24
 			sideGui.LightInfluence = 0.1
+			sideGui.MaxDistance = 120
 			sideGui.Parent = sideFacePart
 
 			local sideBanner = Instance.new("Frame")
@@ -507,6 +509,9 @@ local function decoratePlatform(platform: BasePart)
 			warningBanners = warningBanners,
 			phase = "Safe",
 			phaseOffset = phaseOffset,
+			lastPhase = "",
+			lastFlashOn = false,
+			lastTransparency = -1,
 		}
 	end
 end
@@ -520,18 +525,24 @@ local function applyMovingPlatformVisuals(
 )
 	local targetCFrame = entry.originalCFrame + offset
 	entry.part.CFrame = targetCFrame
-	entry.part.Transparency = transparency
-	entry.part.CanCollide = true
+	local transparencyChanged = math.abs(transparency - entry.lastTransparency) > 0.005
+	if transparencyChanged then
+		entry.part.Transparency = transparency
+	end
 	entry.phase = phase
+
+	local visualStateChanged = (phase ~= entry.lastPhase) or (flashOn ~= entry.lastFlashOn)
 
 	for _, decorItem in entry.decorParts do
 		if decorItem.part.Parent == nil then
 			continue
 		end
 		decorItem.part.CFrame = targetCFrame * decorItem.relativeCFrame
-		decorItem.part.Transparency = math.max(decorItem.originalTransparency, transparency)
+		if transparencyChanged then
+			decorItem.part.Transparency = math.max(decorItem.originalTransparency, transparency)
+		end
 
-		if decorItem.isWarningTrim then
+		if visualStateChanged and decorItem.isWarningTrim then
 			if phase == "Warning" then
 				decorItem.part.Color = if flashOn then MOVING_FLASH_BRIGHT else MOVING_FLASH_DARK
 			elseif phase == "Sinking" or phase == "Submerged" then
@@ -542,52 +553,58 @@ local function applyMovingPlatformVisuals(
 		end
 	end
 
-	local labelText = "◆"
-	local sideText = "◆  ◆  ◆"
-	local labelColor = MOVING_FLASH_BRIGHT
-	local bannerBg = MOVING_BADGE_BG
-	local bannerTransparency = 0.35
+	if visualStateChanged then
+		local labelText = "◆"
+		local sideText = "◆  ◆  ◆"
+		local labelColor = MOVING_FLASH_BRIGHT
+		local bannerBg = MOVING_BADGE_BG
+		local bannerTransparency = 0.35
 
-	if phase == "Warning" then
-		labelText = "▼"
-		sideText = "▼  SINK  ▼"
-		if flashOn then
-			labelColor = MOVING_FLASH_DARK
-			bannerBg = MOVING_FLASH_BRIGHT
-			bannerTransparency = 0.05
-		else
-			labelColor = MOVING_RAIL_LIP_COLOR
+		if phase == "Warning" then
+			labelText = "▼"
+			sideText = "▼  SINK  ▼"
+			if flashOn then
+				labelColor = MOVING_FLASH_DARK
+				bannerBg = MOVING_FLASH_BRIGHT
+				bannerTransparency = 0.05
+			else
+				labelColor = MOVING_RAIL_LIP_COLOR
+				bannerBg = MOVING_BADGE_BG
+				bannerTransparency = 0.1
+			end
+		elseif phase == "Sinking" or phase == "Submerged" then
+			labelText = "▼"
+			sideText = "▼  ▼  ▼"
+			labelColor = if flashOn then MOVING_FLASH_BRIGHT else MOVING_RAIL_LIP_COLOR
+			bannerBg = MOVING_FLASH_DARK
+			bannerTransparency = 0.15
+		elseif phase == "Rising" then
+			labelText = "▲"
+			sideText = "▲  ▲  ▲"
+			labelColor = MOVING_FLASH_BRIGHT
 			bannerBg = MOVING_BADGE_BG
-			bannerTransparency = 0.1
+			bannerTransparency = 0.25
 		end
-	elseif phase == "Sinking" or phase == "Submerged" then
-		labelText = "▼"
-		sideText = "▼  ▼  ▼"
-		labelColor = if flashOn then MOVING_FLASH_BRIGHT else MOVING_RAIL_LIP_COLOR
-		bannerBg = MOVING_FLASH_DARK
-		bannerTransparency = 0.15
-	elseif phase == "Rising" then
-		labelText = "▲"
-		sideText = "▲  ▲  ▲"
-		labelColor = MOVING_FLASH_BRIGHT
-		bannerBg = MOVING_BADGE_BG
-		bannerTransparency = 0.25
+
+		for index, label in entry.warningLabels do
+			if label.Parent == nil then
+				continue
+			end
+			label.Text = if index == 1 then labelText else sideText
+			label.TextColor3 = labelColor
+		end
+		for _, banner in entry.warningBanners do
+			if banner.Parent == nil then
+				continue
+			end
+			banner.BackgroundColor3 = bannerBg
+			banner.BackgroundTransparency = bannerTransparency
+		end
 	end
 
-	for index, label in entry.warningLabels do
-		if label.Parent == nil then
-			continue
-		end
-		label.Text = if index == 1 then labelText else sideText
-		label.TextColor3 = labelColor
-	end
-	for _, banner in entry.warningBanners do
-		if banner.Parent == nil then
-			continue
-		end
-		banner.BackgroundColor3 = bannerBg
-		banner.BackgroundTransparency = bannerTransparency
-	end
+	entry.lastPhase = phase
+	entry.lastFlashOn = flashOn
+	entry.lastTransparency = transparency
 end
 
 local function computeHorizontalBoxGap(a: BasePart, b: BasePart): number
@@ -621,6 +638,60 @@ function SewerDebrisTuning.ApplyVisualContrast()
 			decoratePlatform(inst)
 		end
 	end
+end
+
+function SewerDebrisTuning.HasPlayerNearSewer(maxHorizDist: number, maxVertDist: number): boolean
+	local maxHorizSq = maxHorizDist * maxHorizDist
+	local playerPositions: { Vector3 } = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character == nil then
+			continue
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root ~= nil and root:IsA("BasePart") then
+			table.insert(playerPositions, root.Position)
+		end
+	end
+	if #playerPositions == 0 then
+		return false
+	end
+
+	for platform, entry in movingPlatforms do
+		if platform.Parent == nil then
+			movingPlatforms[platform] = nil
+			continue
+		end
+		local anchor = entry.originalCFrame.Position
+		for _, pos in playerPositions do
+			local dx = pos.X - anchor.X
+			local dz = pos.Z - anchor.Z
+			local dy = math.abs(pos.Y - anchor.Y)
+			if (dx * dx + dz * dz) <= maxHorizSq and dy <= maxVertDist then
+				return true
+			end
+		end
+	end
+
+	for i = #sewerAnchors, 1, -1 do
+		local sewage = sewerAnchors[i]
+		if sewage.Parent == nil then
+			table.remove(sewerAnchors, i)
+			continue
+		end
+		local center = sewage.Position
+		local half = sewage.Size * 0.5
+		for _, pos in playerPositions do
+			local dx = math.max(0, math.abs(pos.X - center.X) - half.X)
+			local dz = math.max(0, math.abs(pos.Z - center.Z) - half.Z)
+			local dy = math.max(0, math.abs(pos.Y - center.Y) - half.Y)
+			if (dx * dx + dz * dz) <= maxHorizSq and dy <= maxVertDist then
+				return true
+			end
+		end
+	end
+
+	return false
 end
 
 function SewerDebrisTuning.UpdateMovingPlatforms(elapsed: number)
@@ -685,16 +756,6 @@ function SewerDebrisTuning.UpdateMovingPlatforms(elapsed: number)
 		local offset = Vector3.new(xOffset, yOffset, 0)
 		applyMovingPlatformVisuals(entry, offset, transparency, phase, flashOn)
 	end
-
-	-- Scroll sewage warning chevron surface slowly so the toxic surface feels alive.
-	local scrollProgress = (safeElapsed * SEWAGE_SCROLL_SPEED) % 1
-	for sewage, trackInfo in sewageScrollTracks do
-		if sewage.Parent == nil or trackInfo.scrollingFrame.Parent == nil then
-			sewageScrollTracks[sewage] = nil
-			continue
-		end
-		trackInfo.scrollingFrame.Position = UDim2.fromScale(0, -scrollProgress)
-	end
 end
 
 function SewerDebrisTuning.Reset()
@@ -704,15 +765,10 @@ function SewerDebrisTuning.Reset()
 			continue
 		end
 		entry.part.Color = entry.originalColor
+		entry.lastPhase = ""
+		entry.lastFlashOn = false
+		entry.lastTransparency = -1
 		applyMovingPlatformVisuals(entry, Vector3.zero, entry.originalTransparency, "Safe", false)
-	end
-
-	for sewage, trackInfo in sewageScrollTracks do
-		if sewage.Parent == nil or trackInfo.scrollingFrame.Parent == nil then
-			sewageScrollTracks[sewage] = nil
-			continue
-		end
-		trackInfo.scrollingFrame.Position = UDim2.fromScale(0, 0)
 	end
 end
 
@@ -771,25 +827,25 @@ function SewerDebrisTuning.VerifyPlatformGaps(): { string }
 		end
 	end
 
-	local startLedge = findSewerLandmark("SewerStartLedge")
-	local restIsland = findSewerLandmark("SewerRestIsland")
+	local startLedge = findSewerLandmark("ObbyPart1") or findSewerLandmark("SewerStartLedge")
+	local restIsland = findSewerLandmark("Platform11") or findSewerLandmark("SewerRestIsland")
 	local turbineIsland = findSewerLandmark("SewerTurbineIsland")
 	local preRatLanding = findSewerLandmark("PreRatLanding")
 
 	local s1 = sections[1]
 	if s1 ~= nil and #s1 > 0 then
 		if startLedge ~= nil then
-			checkGap(startLedge, s1[1], "SewerStartLedge -> Section 1")
+			checkGap(startLedge, s1[1], `{startLedge.Name} -> Section 1`)
 		end
 		if restIsland ~= nil then
-			checkGap(s1[#s1], restIsland, "Section 1 -> SewerRestIsland")
+			checkGap(s1[#s1], restIsland, `Section 1 -> {restIsland.Name}`)
 		end
 	end
 
 	local s2 = sections[2]
 	if s2 ~= nil and #s2 > 0 then
 		if restIsland ~= nil then
-			checkGap(restIsland, s2[1], "SewerRestIsland -> Section 2")
+			checkGap(restIsland, s2[1], `{restIsland.Name} -> Section 2`)
 		end
 		local s2End = turbineIsland or preRatLanding
 		if s2End ~= nil then
@@ -799,6 +855,9 @@ function SewerDebrisTuning.VerifyPlatformGaps(): { string }
 
 	local s3 = sections[3]
 	if s3 ~= nil and #s3 > 0 then
+		if turbineIsland ~= nil then
+			checkGap(turbineIsland, s3[1], "SewerTurbineIsland -> Section 3")
+		end
 		if preRatLanding ~= nil then
 			checkGap(s3[#s3], preRatLanding, "Section 3 -> PreRatLanding")
 		end

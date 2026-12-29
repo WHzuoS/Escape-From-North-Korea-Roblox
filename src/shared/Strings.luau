@@ -1,13 +1,22 @@
 --!strict
 
 local Objectives: { [string]: string } = table.freeze({
-	SendBaoMessage = "Send Big Bao a message",
+	CollectComputerParts = "Find computer parts (0/4)",
+	CollectComputerParts_1 = "Find computer parts (1/4)",
+	CollectComputerParts_2 = "Find computer parts (2/4)",
+	CollectComputerParts_3 = "Find computer parts (3/4)",
+	BuildComputer = "Build the computer in your hut",
+	SendBaoMessage = "Text Big Bao",
 	FindTool = "Find a tool",
 	OpenCellDoor = "Open the cell door",
 	GetPastGuard = "Get past the guard",
+	ReachControlRoom = "Reach the Floor 2 Control Room",
+	DisableLaserGate = "Disable the security laser wall",
+	EnterSecurityWing = "Enter the NE Security Wing",
 	CrossLaserRoom = "Cross the laser room",
 	CrossCatwalk = "Cross the security catwalk",
 	FindShovel = "Find a shovel",
+	DigShaft = "Dig down the maintenance shaft",
 	DigExitGrate = "Dig through the exit grate",
 	CrossSewer = "Cross the sewer",
 	DefeatRat = "Lure the rat onto the grate",
@@ -32,12 +41,26 @@ local Strings = {
 
 	Objectives = Objectives,
 
+	ComputerPieces = table.freeze({
+		Monitor = "Cracked Monitor",
+		Keyboard = "Salvaged Keyboard",
+		Tower = "Scrap Computer Tower",
+		Antenna = "Contraband Wi-Fi Antenna",
+	}),
+
 	Narrative = table.freeze({
-		OpeningIntro = "Your contraband laptop flickers on. Time to message Big Bao before the guards notice.",
-		OpeningDistressMessage = "Bao! They banned smiling on Tuesdays. Get me out of here!",
-		OpeningBaoReply = "Got your signal! Break out through the sewers—I'll meet you outside! Wait... someone's knocking—",
-		OpeningArrest = "Busted! Message intercepted. Welcome to Big Kim's five-star cell.",
+		OpeningIntro = "Curfew is on! Search the village for 4 computer parts, assemble them on your hut workbench, and text Big Bao.",
+		ComputerPartsComplete = "All 4 parts found! Head back to your thatched hut workbench to assemble the computer.",
+		ComputerAssembled = "The makeshift computer boots up with a hum! Text Big Bao before the curfew patrol hears!",
+		OpeningDistressMessage = "Bao! Curfew guards are everywhere. Get me out of this village!",
+		OpeningBaoReply = "Got your text! Stay low—wait, they traced your antenna! Guards at your hut door—",
+		OpeningArrest = "Busted! Curfew guards raided your hut. Welcome to Big Kim's brick prison cell.",
+		CellblockEntry = "Two stories of cellblocks ahead! Use crates, benches, and pillars to dodge the Floor 1 guards and reach a staircase.",
 		GuardCorridor = "Wait for the guard to turn away, then sprint past when his spotlight blinks.",
+		UpperWalkway = "You're on Floor 2! Watch the guards below from the catwalk and sneak past the upper guard to the Control Room.",
+		ControlRoomReached = "Control Room! Hit the laser override console to shut down the NE security barrier.",
+		GarageTrapGag = "Big Kim's entire garrison is parked behind that garage door! Try the Maintenance Room north of the Security Office instead.",
+		DigShaftRoom = "Found the dirt dig shaft! Grab the shovel from the shelves and dig through all 5 layers to reach the sewers.",
 		SecurityCatwalk = "Big Kim blew the security budget on moving catwalks and spinning lasers! Time your jumps and don't look down!",
 		MaintenanceRoom = "Grab the shovel by the wall and pry open that sewer grate.",
 		BaoMaintenanceRadio = "Static clears: \"It's Bao! Follow the sewer out to the Town square. Blend into the ceremony to reach Big Kim's mansion!\"",
@@ -55,6 +78,7 @@ local Strings = {
 	}),
 
 	Hints = table.freeze({
+		NeedComputerParts = "Find all 4 computer parts around the village first.",
 		NeedSharpTool = "Need something sharp to pick the lock.",
 		NeedShovel = "Need a shovel to clear this grate.",
 		WaitForRatTired = "Wait until it's tired!",
@@ -63,8 +87,16 @@ local Strings = {
 	}),
 
 	Prompts = table.freeze({
+		ComputerPiece = table.freeze({
+			actionText = "Collect Part",
+			objectText = "Computer Part",
+		}),
+		AssembleComputer = table.freeze({
+			actionText = "Assemble Computer",
+			objectText = "Makeshift Workbench",
+		}),
 		OpeningComputer = table.freeze({
-			actionText = "Send Message",
+			actionText = "Text Big Bao",
 			objectText = "Makeshift Computer",
 		}),
 		ToiletShard = table.freeze({
@@ -82,6 +114,18 @@ local Strings = {
 		SewerGrate = table.freeze({
 			actionText = "Dig Open",
 			objectText = "Exit Grate",
+		}),
+		ControlRoomSwitch = table.freeze({
+			actionText = "Disable Lasers",
+			objectText = "Laser Override Console",
+		}),
+		GarageSwitch = table.freeze({
+			actionText = "Open Garage",
+			objectText = "Garage Shutter Switch",
+		}),
+		DigDirtLayer = table.freeze({
+			actionText = "Dig Layer",
+			objectText = "Dirt Shaft Layer",
 		}),
 		PlushieStation = table.freeze({
 			actionText = "Squeak Plushie",
@@ -102,6 +146,11 @@ local Strings = {
 			title = "CAUGHT BY GUARD",
 			detail = "Spotted in the spotlight! Wait for the patrol turn before moving.",
 			icon = "flashlight",
+		}),
+		CaughtBySoldiers = table.freeze({
+			title = "BLOCKED BY GARRISON",
+			detail = "Big Kim's soldiers have the garage locked down! Look for another way out through Maintenance.",
+			icon = "soldiers",
 		}),
 		HitByLaser = table.freeze({
 			title = "HIT BY LASER",

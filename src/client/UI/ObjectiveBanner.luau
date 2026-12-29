@@ -39,8 +39,8 @@ function ObjectiveBanner.Create(parent: ScreenGui): Frame
 	local frame = Instance.new("Frame")
 	frame.Name = CONTAINER_NAME
 	frame.AnchorPoint = Vector2.new(0.5, 0)
-	frame.Position = UDim2.fromScale(0.5, 0.015)
-	frame.Size = UDim2.fromScale(0.46, 0.068)
+	frame.Position = UDim2.fromScale(0.5, 0.010)
+	frame.Size = UDim2.fromScale(0.42, 0.052)
 	frame.BackgroundColor3 = BG_COLOR
 	frame.BackgroundTransparency = 0.16
 	frame.BorderSizePixel = 0
@@ -48,8 +48,8 @@ function ObjectiveBanner.Create(parent: ScreenGui): Frame
 	frame.ZIndex = 5
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(220, 38)
-	sizeConstraint.MaxSize = Vector2.new(540, 56)
+	sizeConstraint.MinSize = Vector2.new(200, 32)
+	sizeConstraint.MaxSize = Vector2.new(460, 42)
 	sizeConstraint.Parent = frame
 
 	local corner = Instance.new("UICorner")

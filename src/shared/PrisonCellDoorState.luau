@@ -2,6 +2,8 @@
 
 export type DoorState = "Locked" | "Unlocked" | "Opening" | "Open" | "Closing"
 
+export type DetailLevel = "Full" | "Standard"
+
 export type SoundEvent =
 	"Lock"
 	| "Unlock"
@@ -118,6 +120,11 @@ local States = table.freeze({
 	Closing = "Closing" :: DoorState,
 })
 
+local DetailLevels = table.freeze({
+	Full = "Full" :: DetailLevel,
+	Standard = "Standard" :: DetailLevel,
+})
+
 local Attributes = table.freeze({
 	DoorId = "DoorId",
 	CellNumber = "CellNumber",
@@ -143,6 +150,7 @@ local Attributes = table.freeze({
 	SoundCloseSlamId = "SoundCloseSlamId",
 	SoundLockedRattleId = "SoundLockedRattleId",
 	SoundVolume = "SoundVolume",
+	DetailLevel = "DetailLevel",
 })
 
 local Defaults = table.freeze({
@@ -173,6 +181,7 @@ local Defaults = table.freeze({
 
 local PrisonCellDoorState = {
 	States = States,
+	DetailLevels = DetailLevels,
 	Attributes = Attributes,
 	Defaults = Defaults,
 }
@@ -185,6 +194,13 @@ local function clamp01(value: number): number
 		return 1
 	end
 	return value
+end
+
+function PrisonCellDoorState.NormalizeDetailLevel(level: string?): DetailLevel
+	if level == DetailLevels.Standard then
+		return DetailLevels.Standard
+	end
+	return DetailLevels.Full
 end
 
 function PrisonCellDoorState.NormalizeDirection(dir: number?): number
